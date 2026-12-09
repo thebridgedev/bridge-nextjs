@@ -5,6 +5,7 @@ import { getConfig } from '../utils/get-config';
 import { initServices } from '../utils/init-services';
 import { isApiRequest } from '../utils/is-api-request';
 import { stashReturnToCookie } from '../utils/return-to';
+import { isHostedLoginUrl, withHostedPkce } from '../utils/hosted-pkce';
 import { nextWithTrustedContext } from '../utils/bridge-context-header';
 
 /**
@@ -27,6 +28,15 @@ export function unauthenticatedResponse(
   }
   // TBP-629 — a redirect to login that forgets where the visitor was heading
   // silently collapses every deep link onto the app's default route.
+  // TBP-918: a redirect to the hosted page carries a PKCE challenge; the
+  // verifier waits in an HttpOnly cookie for the callback route.
+  if (isHostedLoginUrl(loginUrl)) {
+    const response = NextResponse.redirect(loginUrl);
+    const location = withHostedPkce(loginUrl, response, request.url);
+    response.headers.set('location', location);
+    stashReturnToCookie(response, returnTo, request.url);
+    return response;
+  }
   const response = NextResponse.redirect(loginUrl);
   stashReturnToCookie(response, returnTo, request.url);
   return response;

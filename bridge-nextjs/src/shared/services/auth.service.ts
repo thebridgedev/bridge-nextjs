@@ -1,3 +1,4 @@
+import { pkceVerifier, randomValue, startPkce } from '@nebulr-group/bridge-auth-core';
 import { NextResponse } from 'next/server';
 import { TokenServiceServer } from '../../server/utils/token-service.server';
 import { BridgeConfig } from '../types/config';
@@ -56,10 +57,16 @@ export class AuthService {
       throw new Error('AuthService has not been properly initialized.');
     }
     
-    const loginUrl = this.createLoginUrl(options);
+    const loginUrl = new URL(this.createLoginUrl(options));
+    // TBP-918: the browser-side hosted sign-in carries a PKCE challenge too; the
+    // verifier stays in this browser (auth-core's store) for handleCallbackClient.
+    const { challenge, method } = startPkce(this.config.appId, 'login');
+    loginUrl.searchParams.set('code_challenge', challenge);
+    loginUrl.searchParams.set('code_challenge_method', method);
+    if (!loginUrl.searchParams.has('state')) loginUrl.searchParams.set('state', randomValue());
     
     if (typeof window !== 'undefined') {
-      window.location.href = loginUrl;
+      window.location.href = loginUrl.toString();
     }
   }
   
@@ -72,7 +79,7 @@ export class AuthService {
       throw new Error('No authorization code provided');
     }
     
-    const tokens = await this.exchangeCode(code);
+    const tokens = await this.exchangeCode(code, { codeVerifier: pkceVerifier(this.config.appId, 'login', true) });
     this.tokenService.setTokensClient(tokens);
   }
   
@@ -89,7 +96,7 @@ export class AuthService {
   }
   
   // Server-side methods
-  async handleCallbackServer(code: string, response: NextResponse): Promise<void> {
+  async handleCallbackServer(code: string, response: NextResponse, pkce: { codeVerifier?: string; redirectUri?: string } = {}): Promise<void> {
     if (!this.initialized || !this.config) {
       throw new Error('AuthService has not been properly initialized.');
     }
@@ -98,7 +105,7 @@ export class AuthService {
       throw new Error('No authorization code provided');
     }
     
-    const tokens = await this.exchangeCode(code);
+    const tokens = await this.exchangeCode(code, pkce);
     
     this.tokenServerService.setTokensServer(tokens, response);
   }
@@ -116,7 +123,7 @@ export class AuthService {
   }
   
   // Shared methods
-  private async exchangeCode(code: string): Promise<TokenSet> {
+  private async exchangeCode(code: string, pkce: { codeVerifier?: string; redirectUri?: string } = {}): Promise<TokenSet> {
     if (!this.initialized || !this.config) {
       throw new Error('AuthService has not been properly initialized.');
     }
@@ -129,7 +136,13 @@ export class AuthService {
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ code }),
+      // TBP-918: Bridge 2027 binds the code to the device (PKCE) and to the
+      // return address the sign-in named; today's bridge-api ignores both.
+      body: JSON.stringify({
+        code,
+        ...(pkce.codeVerifier ? { code_verifier: pkce.codeVerifier } : {}),
+        ...(pkce.redirectUri ? { redirect_uri: pkce.redirectUri } : {}),
+      }),
     });
     console.log(url);
     if (!response.ok) {

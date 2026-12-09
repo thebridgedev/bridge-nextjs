@@ -1,5 +1,6 @@
 'use client';
 
+import { isCurrentWorkspace } from '@nebulr-group/bridge-auth-core';
 import type { MessageOverrides, Workspace } from '@nebulr-group/bridge-auth-core';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
@@ -33,7 +34,6 @@ export function WorkspaceSelector({
 }: Props) {
   const t = getTranslator(messages);
   const profile = useBridgeStore((s) => s.profile);
-  const currentWorkspaceId = profile?.id ?? null;
 
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -92,7 +92,8 @@ export function WorkspaceSelector({
       ) : (
         <div data-bridge-workspace-list>
           {workspaces.map((ws) => {
-            const isActive = ws.id === currentWorkspaceId;
+            // TBP-918: matched by workspace id where both sides know it.
+            const isActive = isCurrentWorkspace(ws, profile);
             const isLoading = switchingId === ws.id;
             const onSelect = () => handleSelect(ws);
 

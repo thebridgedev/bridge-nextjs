@@ -1,5 +1,6 @@
 'use client';
 
+import { takeMagicLinkToken } from '@nebulr-group/bridge-auth-core';
 import type { HTMLAttributes, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import type { MessageOverrides, Translator } from '@nebulr-group/bridge-auth-core';
@@ -92,16 +93,9 @@ export function MagicLink({
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const params = new URLSearchParams(window.location.search);
-    const magicToken = params.get('bridge_magic_link_token');
+    // TBP-918: today's ?bridge_magic_link_token or Bridge 2027's #bridge=magic-link&token=, taken off the URL.
+    const magicToken = takeMagicLinkToken();
     if (!magicToken) return;
-
-    // Drop the token from the URL before redeeming, so a reload or a shared
-    // link cannot replay it.
-    params.delete('bridge_magic_link_token');
-    const newSearch = params.toString();
-    const newUrl = window.location.pathname + (newSearch ? `?${newSearch}` : '');
-    window.history.replaceState({}, '', newUrl);
 
     setLoading(true);
     setError(null);

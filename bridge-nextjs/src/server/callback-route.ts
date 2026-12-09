@@ -3,6 +3,7 @@ import { logger, setDebug } from '../shared/logger';
 import { getConfig } from './utils/get-config';
 import { initServices } from './utils/init-services';
 import { clearReturnToCookie, readReturnToCookie } from './utils/return-to';
+import { clearPkceCookie, readPkceCookie } from './utils/hosted-pkce';
 
 export interface CallbackRouteOptions {
   redirectPath?: string;
@@ -68,7 +69,11 @@ export function createBridgeCallbackRoute(options: CallbackRouteOptions = {}) {
       // One-shot: a value left behind would hijack the next login in this
       // browser. Cleared whether or not it was used.
       clearReturnToCookie(response);
-      await authService.handleCallbackServer(code, response);
+      // TBP-918: the verifier the redirect kept, and this callback's own address
+      // (the sign-in's redirect_uri), go with the code; the cookie is spent.
+      const verifier = readPkceCookie(request);
+      clearPkceCookie(response);
+      await authService.handleCallbackServer(code, response, { codeVerifier: verifier, redirectUri: `${request.nextUrl.origin}${request.nextUrl.pathname}` });
 
       return response;
     } catch (error) {
