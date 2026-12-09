@@ -22,6 +22,8 @@ const API = 'https://api.test.local';
 const ISSUER = `${API}/auth`;
 const APP_ID = 'app-1';
 const HOSTED_LOGIN = 'https://auth.example/login';
+const NEW_ISSUER = `${API}/identity-access/apps/${APP_ID}`;
+const NEW_JWKS = `${API}/v2/identity-access/apps/${APP_ID}/jwks.json`;
 
 const env = process.env as Record<string, string | undefined>;
 const savedEnv = { ...env };
@@ -80,8 +82,19 @@ beforeEach(() => {
   savedFetch = globalThis.fetch;
   globalThis.fetch = jest.fn(async (input: unknown) => {
     const url = String(input instanceof URL ? input.href : input);
-    const body = url === `${ISSUER}/.well-known/jwks.json` ? { keys: [publicJwk] } : {};
-    const status = url === `${ISSUER}/.well-known/jwks.json` ? 200 : 404;
+    // TBP-918: Bridge 2027 serves each app's discovery document and key set.
+    const served: Record<string, unknown> = {
+      [`${ISSUER}/.well-known/jwks.json`]: { keys: [publicJwk] },
+      [`${NEW_ISSUER}/.well-known/openid-configuration`]: {
+        issuer: NEW_ISSUER,
+        jwks_uri: NEW_JWKS,
+        bridge_access_token_audience: API,
+        bridge_app: APP_ID,
+      },
+      [NEW_JWKS]: { keys: [publicJwk] },
+    };
+    const body = served[url] ?? {};
+    const status = url in served ? 200 : 404;
     return {
       status,
       ok: status === 200,
@@ -193,5 +206,42 @@ describe('flag context: claims come from the verified token only', () => {
     const forged = `${b64url({ alg: 'PS256' })}.${b64url({ sub: 'x', plan: 'enterprise', exp: 9999999999 })}.x`;
     await expect(flags().buildVerifiedContextFromRequest(pageRequest('/', forged))).resolves.toBeUndefined();
     await expect(flags().serializeVerifiedContextForRequest(pageRequest('/', forged))).resolves.toBeUndefined();
+  });
+});
+
+describe('Bridge 2027 tokens (TBP-918)', () => {
+  const bridge2027 = (claims: Record<string, unknown> = {}, opts: { key?: CryptoKey; aud?: string; typ?: string } = {}) =>
+    new SignJWT({ aid: APP_ID, tid: 'ws-1', mid: 'member-1', role: 'OWNER', privileges: [], ...claims })
+      .setProtectedHeader({ alg: 'PS256', kid: 'bridge-key-1', typ: opts.typ ?? 'at+jwt' })
+      .setIssuer(NEW_ISSUER)
+      .setAudience(opts.aud ?? API)
+      .setSubject('user-1')
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(opts.key ?? bridgeKey);
+
+  it('a Bridge 2027 token of this app gets in, checked against its discovery document', async () => {
+    const res = await protectedByDefault()(pageRequest('/dashboard', await bridge2027()));
+    expect(passedThrough(res)).toBe(true);
+  });
+
+  const refused: Array<[string, () => Promise<string>]> = [
+    ['signed by someone else\'s key', () => bridge2027({}, { key: attackerKey })],
+    ['for another audience', () => bridge2027({}, { aud: APP_ID })],
+    ['of another app', () => bridge2027({ aid: 'some-other-app' })],
+    ['not an access token', () => bridge2027({}, { typ: 'JWT' })],
+  ];
+  for (const [name, token] of refused) {
+    it(`a Bridge 2027 token ${name} is sent to login`, async () => {
+      const res = await protectedByDefault()(pageRequest('/dashboard', await token()));
+      expect(passedThrough(res)).toBe(false);
+    });
+  }
+
+  it('the flag context names the member, as today', async () => {
+    const server = FeatureFlagServer.getInstance();
+    server.init({ appId: APP_ID, apiBaseUrl: API, authBaseUrl: ISSUER });
+    const ctx = await server.buildVerifiedContextFromRequest(pageRequest('/', await bridge2027()));
+    expect(ctx?.identity).toBe('member-1');
   });
 });

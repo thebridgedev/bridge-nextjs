@@ -4,6 +4,7 @@
 
 ### Changed
 
+- **Signed-in people from Bridge 2027 are accepted on the server** (TBP-918). The session check reads a Bridge 2027 token's issuer, keys and audience from the app's discovery document (`<apiBaseUrl>/identity-access/apps/<appId>/.well-known/openid-configuration`), through `@nebulr-group/bridge-auth-core` 0.8.1; today's tokens are checked as before. Flag checks name the workspace member, as today.
 - **Team management keeps working on Bridge 2027.** Needs `@nebulr-group/bridge-auth-core` 0.8.1 or later, whose team panel calls use Bridge's REST API when the signed-in person comes from Bridge 2027, which has no GraphQL. On today's Bridge nothing changes. Update before the old Bridge is switched off; no code or setting changes.
 
 ## [0.9.1] - 2026-11-10

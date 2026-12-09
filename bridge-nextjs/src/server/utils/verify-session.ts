@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
+import { peekIssuer, verifyBridgeAccessToken } from '@nebulr-group/bridge-auth-core';
 import { logger } from '../../shared/logger';
 import type { BridgeConfig } from '../../shared/types/config';
 
@@ -84,6 +85,13 @@ export async function verifySessionToken(
     return null;
   }
   try {
+    // TBP-918: a Bridge 2027 token names its app's own issuer; its keys and
+    // audience come from the app's discovery document. Today's keep today's check.
+    const issuer = peekIssuer(token);
+    const apiBaseUrl = settings.issuer.endsWith('/auth') ? settings.issuer.slice(0, -'/auth'.length) : undefined;
+    if (issuer !== null && issuer !== settings.issuer && apiBaseUrl !== undefined) {
+      return await verifyBridgeAccessToken(token, { apiBaseUrl, appId: settings.audience });
+    }
     const { payload } = await jwtVerify(token, remoteJwks(settings.jwksUrl), {
       issuer: settings.issuer,
       audience: settings.audience,
