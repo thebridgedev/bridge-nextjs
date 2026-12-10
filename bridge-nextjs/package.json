@@ -89,6 +89,6 @@
     "react": "^18.0.0",
     "react-dom": "^18.0.0",
     "@types/jest": "^29.0.0",
-    "@nebulr-group/bridge-auth-core": "0.8.1-legacy-alpha.0"
+    "@nebulr-group/bridge-auth-core": "0.8.1-legacy-alpha.1"
   }
 }
