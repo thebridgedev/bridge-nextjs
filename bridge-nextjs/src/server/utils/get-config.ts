@@ -1,3 +1,4 @@
+import { PRODUCTION_API_BASE_URL } from '../../shared/api-address';
 import { BridgeConfig } from '../../shared/types/config';
 import { createBridgeConfig } from '../../shared/resolve-config';
 
@@ -10,7 +11,7 @@ import { createBridgeConfig } from '../../shared/resolve-config';
  * used by the client SDK, so server middleware and client hooks see the same
  * backend.
  */
-const PROD_API_BASE_URL = 'https://api.thebridge.dev';
+const PROD_API_BASE_URL = PRODUCTION_API_BASE_URL;
 
 const DEFAULT_CONFIG: Partial<BridgeConfig> = {
   apiBaseUrl: PROD_API_BASE_URL,

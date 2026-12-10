@@ -1,3 +1,4 @@
+import { PRODUCTION_API_BASE_URL } from '../api-address';
 import { pkceVerifier, randomValue, startPkce } from '@nebulr-group/bridge-auth-core';
 import { NextResponse } from 'next/server';
 import { TokenServiceServer } from '../../server/utils/token-service.server';
@@ -195,7 +196,7 @@ export class AuthService {
     }
     
     try {
-      const authBaseUrl = this.config.authBaseUrl || 'https://api.thebridge.dev/auth';
+      const authBaseUrl = this.config.authBaseUrl || `${PRODUCTION_API_BASE_URL}/auth`;
       const url = `${authBaseUrl}/token`;
       
       // Log the start time of the refresh

@@ -15,10 +15,11 @@
 // the middleware (edge) and route handlers (node) all resolve through here, so
 // they cannot disagree about which app and which environment they talk to.
 
+import { PRODUCTION_API_BASE_URL } from './api-address';
 import type { BridgeConfig } from './types/config';
 
 /** Where Bridge's production API lives — the default when no address is set. */
-export const PRODUCTION_API_BASE_URL = 'https://api.thebridge.dev';
+export { PRODUCTION_API_BASE_URL };
 
 /** The standard `NEXT_PUBLIC_BRIDGE_*` variables, already mapped to config fields. */
 export interface BridgeEnv {

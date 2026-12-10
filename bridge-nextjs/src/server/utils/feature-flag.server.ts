@@ -1,3 +1,4 @@
+import { PRODUCTION_API_BASE_URL } from '../../shared/api-address';
 import { NextRequest } from 'next/server';
 import {
   BridgeFlags,
@@ -90,7 +91,7 @@ export class FeatureFlagServer {
 
   private apiBaseUrl(): string {
     const cfg = this.ensureConfig();
-    return (cfg?.apiBaseUrl ?? 'https://api.thebridge.dev').replace(/\/+$/, '');
+    return (cfg?.apiBaseUrl ?? PRODUCTION_API_BASE_URL).replace(/\/+$/, '');
   }
 
   /**

@@ -32,6 +32,7 @@
  * instance. Call `stopBridgeRuntime()` (e.g. on provider unmount) to flush the
  * realtime client and unsubscribe from the token store.
  */
+import { PRODUCTION_API_BASE_URL } from '../shared/api-address';
 import {
   RealtimeClient,
   fetchBillingState,
@@ -78,7 +79,7 @@ export type BridgeAuthorizationChangeReason =
   | 'flag'
   | 'reconnect';
 
-const DEFAULT_API_BASE_URL = 'https://api.thebridge.dev';
+const DEFAULT_API_BASE_URL = PRODUCTION_API_BASE_URL;
 
 let _realtime: RealtimeClient | undefined;
 let _unsubscribeAuth: (() => void) | undefined;

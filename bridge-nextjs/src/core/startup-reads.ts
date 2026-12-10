@@ -20,12 +20,13 @@
 // The server render, which cannot know the session, renders the same `loading`
 // slot, so hydration matches.
 
+import { PRODUCTION_API_BASE_URL } from '../shared/api-address';
 import { useBridge as useBillingBridge } from '@nebulr-group/bridge-auth-core';
 import { getBridgeAuth } from './bridge-instance';
 import { applyEntitlementsChanged } from './snapshot-stores';
 import { logger } from '../shared/logger';
 
-const DEFAULT_API_BASE_URL = 'https://api.thebridge.dev';
+const DEFAULT_API_BASE_URL = PRODUCTION_API_BASE_URL;
 
 /** Longest a gate waits for one startup read before it decides anyway. */
 export const FIRST_RENDER_WAIT_MS = 1500;

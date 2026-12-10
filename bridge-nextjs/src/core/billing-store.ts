@@ -23,6 +23,7 @@
  *
  * Client only: `<BridgeProvider>` starts the triggers in an effect.
  */
+import { PRODUCTION_API_BASE_URL } from '../shared/api-address';
 import {
   fetchBillingState,
   useBridge as useBillingBridge,
@@ -65,7 +66,7 @@ export function billingReadOptions(): MountOptions | null {
   const ctx = getBridgeAuth().getApiContext();
   if (!ctx.accessToken) return null;
   return {
-    apiBaseUrl: ctx.apiBaseUrl ?? 'https://api.thebridge.dev',
+    apiBaseUrl: ctx.apiBaseUrl ?? PRODUCTION_API_BASE_URL,
     accessToken: ctx.accessToken,
     appId: ctx.appId,
     onTokenStale: tokenStaleHandler(),

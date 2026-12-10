@@ -16,6 +16,7 @@
 //   - Browser-only: `BrowserIdentityStorage` is window-guarded; the SSR import
 //     path falls back to `MemoryIdentityStorage`.
 
+import { PRODUCTION_API_BASE_URL } from '../shared/api-address';
 import {
   BridgeFlags,
   type BridgeFlagsMode,
@@ -186,9 +187,9 @@ export function createBridgeFlags(config: CreateBridgeFlagsConfig = {}): BridgeF
   let resolvedApiBaseUrl = config.apiBaseUrl;
   let resolvedApiKey = config.apiKey;
   const ctx = resolveApiContext();
-  resolvedApiBaseUrl ??= ctx.apiBaseUrl ?? 'https://api.thebridge.dev';
+  resolvedApiBaseUrl ??= ctx.apiBaseUrl ?? PRODUCTION_API_BASE_URL;
   resolvedApiKey ??= ctx.appId;
-  if (!resolvedApiBaseUrl) resolvedApiBaseUrl = 'https://api.thebridge.dev';
+  if (!resolvedApiBaseUrl) resolvedApiBaseUrl = PRODUCTION_API_BASE_URL;
   if (!resolvedApiKey) {
     throw new Error(
       'createBridgeFlags: apiKey/appId could not be resolved. Initialize <BridgeProvider> (or initBridge) first, or pass apiKey explicitly.',

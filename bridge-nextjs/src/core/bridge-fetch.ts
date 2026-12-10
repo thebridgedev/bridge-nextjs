@@ -2,6 +2,7 @@
  * TBP-742 (port of bridge-svelte TBP-697/703) — `bridgeFetch(url, init)` and the
  * page-wide 402 observer.
  */
+import { PRODUCTION_API_BASE_URL } from '../shared/api-address';
 import { getBridgeAuth, getBridgeConfig } from './bridge-instance';
 import { observeQuotaRefusal, watchesQuotaOrigin } from './quota-refusal';
 import { noteBackendResponse } from './double-count-warning';
@@ -116,7 +117,7 @@ export function installQuotaRefusalObserver(): () => void {
         let apiOrigins: readonly string[] | undefined;
         try {
           const config = getBridgeConfig();
-          apiBaseUrl = config.apiBaseUrl ?? 'https://api.thebridge.dev';
+          apiBaseUrl = config.apiBaseUrl ?? PRODUCTION_API_BASE_URL;
           apiOrigins = config.billing?.apiOrigins;
         } catch {
           /* not initialised — the page origin still counts */
