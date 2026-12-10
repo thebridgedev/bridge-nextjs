@@ -137,7 +137,7 @@ beforeEach(() => {
   handlers = {};
   g.fetch = async (input: unknown) => {
     const url = String(input);
-    const path = url.startsWith(API) ? url.slice(API.length).split('?')[0] : url;
+    const path = url.startsWith(`${API}/legacy/`) ? url.slice(`${API}/legacy`.length).split('?')[0] : url;
     requests.push(path);
     if (path === '/account/subscription/plans') return response(200, plans);
     if (path === '/account/subscription/status') return response(200, { plan: { key: 'pro', name: 'Pro' }, paymentsEnabled: true });

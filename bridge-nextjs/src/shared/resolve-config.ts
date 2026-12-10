@@ -15,7 +15,7 @@
 // the middleware (edge) and route handlers (node) all resolve through here, so
 // they cannot disagree about which app and which environment they talk to.
 
-import { PRODUCTION_API_BASE_URL } from './api-address';
+import { legacyApiBase, PRODUCTION_API_BASE_URL } from './api-address';
 import type { BridgeConfig } from './types/config';
 
 /** Where Bridge's production API lives — the default when no address is set. */
@@ -189,7 +189,8 @@ export function createBridgeConfig(
     else delete resolved[key];
   };
 
-  if (apiBaseUrl) resolved.apiBaseUrl = apiBaseUrl.replace(/\/+$/, '');
+  // The old API, under /legacy (TBP-1279), also when the app names the API's root.
+  if (apiBaseUrl) resolved.apiBaseUrl = legacyApiBase(apiBaseUrl);
   else delete resolved.apiBaseUrl;
   if (hostedUrl) resolved.hostedUrl = hostedUrl.replace(/\/+$/, '');
   else delete resolved.hostedUrl;

@@ -37,7 +37,7 @@ class InertWebSocket implements WebSocketLike {
 
 const API = 'http://api.test.local';
 const realtimeFetch = (async (url: string) => {
-  const ok = new URL(url).pathname === '/realtime/config';
+  const ok = new URL(url).pathname.replace(/^\/legacy(?=\/)/, '') === '/realtime/config';
   const body = ok ? { kind: 'appsync', endpoint: 'svc.appsync-realtime-api.eu-west-1.amazonaws.com' } : {};
   return { ok, status: ok ? 200 : 404, json: async () => body };
 }) as unknown as typeof fetch;
@@ -122,7 +122,7 @@ describe('every open catches up, the first one included (TBP-686)', () => {
     last(openSpy)();
     last(subscribedSpy)();
   };
-  const paths = () => apiFetch.mock.calls.map(([url]) => new URL(String(url)).pathname);
+  const paths = () => apiFetch.mock.calls.map(([url]) => new URL(String(url)).pathname.replace(/^\/legacy(?=\/)/, ''));
   const calls = (path: string) => paths().filter((p) => p === path).length;
   const start = () =>
     startBridgeRuntime({
@@ -142,7 +142,7 @@ describe('every open catches up, the first one included (TBP-686)', () => {
     initBridge({ appId: 'app-1', apiBaseUrl: API } as never);
     savedFetch = globalThis.fetch;
     apiFetch = jest.fn(async (url: string, init?: { headers?: Record<string, string> }) => {
-      const path = new URL(String(url)).pathname;
+      const path = new URL(String(url)).pathname.replace(/^\/legacy(?=\/)/, '');
       const snap = upgraded ? PRO_SNAPSHOT : SNAPSHOT;
       const billingRead = path === '/billing/state' || path.startsWith('/usage/quota/');
       if (staleUntil && billingRead && init?.headers?.Authorization !== `Bearer ${staleUntil}`) {
@@ -199,7 +199,7 @@ describe('every open catches up, the first one included (TBP-686)', () => {
     open(); // first connect; the session.snapshot push lost the race
     await flush();
 
-    const call = apiFetch.mock.calls.find(([url]) => new URL(String(url)).pathname === '/session/init');
+    const call = apiFetch.mock.calls.find(([url]) => new URL(String(url)).pathname.replace(/^\/legacy(?=\/)/, '') === '/session/init');
     expect(call).toBeDefined();
     expect(call![1].headers).toMatchObject({ Authorization: `Bearer ${t}`, 'x-app-id': 'app-1' });
     const s = useSnapshotStore.getState();
@@ -388,7 +388,7 @@ describe('every open catches up, the first one included (TBP-686)', () => {
     await flush();
     await flush();
 
-    const billingCalls = apiFetch.mock.calls.filter(([url]) => new URL(String(url)).pathname === '/billing/state');
+    const billingCalls = apiFetch.mock.calls.filter(([url]) => new URL(String(url)).pathname.replace(/^\/legacy(?=\/)/, '') === '/billing/state');
     expect(billingCalls).toHaveLength(2);
     expect(billingCalls[1][1].headers.Authorization).toBe('Bearer renewed-token');
     expect(useBridge().subscription.snapshot().state?.plan.slug).toBe('pro');
@@ -407,7 +407,7 @@ describe('every open catches up, the first one included (TBP-686)', () => {
     await flush();
     await flush();
 
-    const quotaCalls = apiFetch.mock.calls.filter(([url]) => new URL(String(url)).pathname === '/usage/quota/projects');
+    const quotaCalls = apiFetch.mock.calls.filter(([url]) => new URL(String(url)).pathname.replace(/^\/legacy(?=\/)/, '') === '/usage/quota/projects');
     expect(quotaCalls[0][1].headers.Authorization).toBe(`Bearer ${current}`);
     expect(quotaCalls[1][1].headers.Authorization).toBe('Bearer renewed-token');
     expect(useBridge().quotas.get('projects')?.used).toBe(3);

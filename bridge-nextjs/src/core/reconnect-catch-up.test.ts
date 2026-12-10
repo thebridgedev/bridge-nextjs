@@ -35,7 +35,7 @@ class InertWebSocket implements WebSocketLike {
 
 const API = 'http://api.test.local';
 const realtimeFetch = (async (url: string) => {
-  const ok = new URL(url).pathname === '/realtime/config';
+  const ok = new URL(url).pathname.replace(/^\/legacy(?=\/)/, '') === '/realtime/config';
   const body = ok ? { kind: 'appsync', endpoint: 'svc.appsync-realtime-api.eu-west-1.amazonaws.com' } : {};
   return { ok, status: ok ? 200 : 404, json: async () => body };
 }) as unknown as typeof fetch;
@@ -97,7 +97,7 @@ describe('reconnect catch-up (TBP-660)', () => {
     last(openSpy)();
     last(subscribedSpy)();
   };
-  const calls = (path: string) => apiFetch.mock.calls.filter(([url]) => new URL(String(url)).pathname === path).length;
+  const calls = (path: string) => apiFetch.mock.calls.filter(([url]) => new URL(String(url)).pathname.replace(/^\/legacy(?=\/)/, '') === path).length;
 
   beforeEach(async () => {
     __resetBridgeRuntime();
@@ -109,7 +109,7 @@ describe('reconnect catch-up (TBP-660)', () => {
     initBridge({ appId: 'app-1', apiBaseUrl: API } as never);
     savedFetch = globalThis.fetch;
     apiFetch = jest.fn(async (url: string) => {
-      const path = new URL(String(url)).pathname;
+      const path = new URL(String(url)).pathname.replace(/^\/legacy(?=\/)/, '');
       if (path === '/billing/state') {
         if (billingGate) await billingGate.promise;
         return jsonResponse(upgraded ? PRO_STATE : FREE_STATE);

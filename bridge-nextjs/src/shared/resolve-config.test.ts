@@ -47,7 +47,7 @@ describe('createBridgeConfig', () => {
     const c = createBridgeConfig({ appId: 'explicit-app', debug: false }, { env, dev: false });
     expect(c.appId).toBe('explicit-app');
     expect(c.debug).toBe(false);
-    expect(c.apiBaseUrl).toBe('https://api-stage.thebridge.dev');
+    expect(c.apiBaseUrl).toBe('https://api-stage.thebridge.dev/legacy');
   });
 
   it('an empty value counts as unset, on both sides', () => {
@@ -61,7 +61,7 @@ describe('createBridgeConfig', () => {
     process.env.NEXT_PUBLIC_BRIDGE_API_BASE_URL = 'https://api-stage.thebridge.dev/';
     const c = createBridgeConfig({}, { dev: false });
     expect(c.appId).toBe('from-env');
-    expect(c.apiBaseUrl).toBe('https://api-stage.thebridge.dev');
+    expect(c.apiBaseUrl).toBe('https://api-stage.thebridge.dev/legacy');
   });
 
   it('refuses to guess an app id, naming the variable', () => {
@@ -110,8 +110,8 @@ describe('getConfig (server) — explicit overrides win over the environment', (
     const c = getConfig({ appId: 'override-app', authBaseUrl: 'https://custom/auth' });
     expect(c.appId).toBe('override-app');
     expect(c.authBaseUrl).toBe('https://custom/auth');
-    expect(c.apiBaseUrl).toBe('https://api-stage.thebridge.dev');
-    expect(c.cloudViewsUrl).toBe('https://api-stage.thebridge.dev/cloud-views');
+    expect(c.apiBaseUrl).toBe('https://api-stage.thebridge.dev/legacy');
+    expect(c.cloudViewsUrl).toBe('https://api-stage.thebridge.dev/legacy/cloud-views');
     expect(c.hostedUrl).toBe('https://auth-stage.thebridge.dev');
   });
 
@@ -119,8 +119,8 @@ describe('getConfig (server) — explicit overrides win over the environment', (
     process.env.NEXT_PUBLIC_BRIDGE_APP_ID = 'env-app';
     const c = getConfig();
     expect(c.appId).toBe('env-app');
-    expect(c.apiBaseUrl).toBe('https://api.thebridge.dev');
-    expect(c.authBaseUrl).toBe('https://api.thebridge.dev/auth');
+    expect(c.apiBaseUrl).toBe('https://api.thebridge.dev/legacy');
+    expect(c.authBaseUrl).toBe('https://api.thebridge.dev/legacy/auth');
     expect(c.loginRoute).toBeUndefined();
   });
 });

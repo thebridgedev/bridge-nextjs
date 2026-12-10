@@ -159,7 +159,7 @@ beforeEach(() => {
   entitlementsDelayMs = 0;
   g.fetch = async (input: unknown, init?: { headers?: Record<string, string> }) => {
     const url = String(input);
-    const path = url.startsWith(API) ? url.slice(API.length).split('?')[0] : url;
+    const path = url.startsWith(`${API}/legacy/`) ? url.slice(`${API}/legacy`.length).split('?')[0] : url;
     requests.push(path);
     if (path === '/entitlements') {
       if (entitlementsDelayMs) await new Promise((r) => setTimeout(r, entitlementsDelayMs));

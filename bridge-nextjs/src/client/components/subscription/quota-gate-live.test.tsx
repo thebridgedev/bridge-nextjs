@@ -124,7 +124,7 @@ beforeEach(() => {
   ingested = [];
   g.fetch = async (input: unknown, init?: { method?: string; body?: unknown }) => {
     const url = String(input);
-    const path = url.startsWith(API) ? url.slice(API.length).split('?')[0] : url;
+    const path = url.startsWith(`${API}/legacy/`) ? url.slice(`${API}/legacy`.length).split('?')[0] : url;
     if (path === '/usage/quota/qr_codes') {
       return response(200, { metric: 'qr_codes', used, limit: 1, remaining: 1 - used, policy: 'hard', kind: 'counter', warningLevel: null });
     }

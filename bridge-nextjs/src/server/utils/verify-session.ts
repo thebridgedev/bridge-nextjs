@@ -55,10 +55,12 @@ export function sessionVerificationSettings(
   const authBaseUrl = (config?.authBaseUrl ?? (apiBaseUrl ? `${apiBaseUrl}/auth` : undefined))?.replace(/\/+$/, '');
   const appId = config?.appId;
   if (!authBaseUrl || !appId) return null;
+  // Today's tokens name the API's root + /auth as issuer, also now the calls go to /legacy (TBP-1279).
+  const issuer = authBaseUrl.replace(/\/legacy\/auth$/, '/auth');
   return {
-    issuer: authBaseUrl,
+    issuer,
     audience: appId,
-    jwksUrl: `${authBaseUrl}/.well-known/jwks.json`,
+    jwksUrl: `${issuer}/.well-known/jwks.json`,
   };
 }
 
