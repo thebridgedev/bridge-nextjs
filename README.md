@@ -1,53 +1,39 @@
-<p align="center">
-  <a href="https://thebridge.dev/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/thebridgedev/bridge-nextjs/main/.github/assets/banner.png"><img src="https://raw.githubusercontent.com/thebridgedev/bridge-nextjs/main/.github/assets/banner-light.png" alt="The Bridge for Next.js" width="100%"></picture></a>
-</p>
-
-<p align="center">
-  <a href="https://www.npmjs.com/package/@nebulr-group/bridge-nextjs"><img src="https://img.shields.io/npm/v/@nebulr-group/bridge-nextjs?color=20006b&label=npm" alt="npm version"></a>
-  <a href="https://github.com/thebridgedev/bridge-nextjs/blob/main/LICENSE"><img src="https://img.shields.io/npm/l/@nebulr-group/bridge-nextjs?color=20006b" alt="MIT license"></a>
-</p>
-
-<p align="center">
-  <a href="https://thebridge.dev/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs"><b>Website</b></a> ·
-  <a href="https://thebridge.dev/docs/quickstart/nextjs/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs"><b>Quickstart</b></a> ·
-  <a href="https://thebridge.dev/docs/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs"><b>Docs</b></a> ·
-  <a href="https://thebridge.dev/docs/ai-assistants/mcp/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs"><b>Set up with your AI assistant</b></a>
-</p>
-
 # The Bridge for Next.js
 
-`@nebulr-group/bridge-nextjs` adds sign-in, workspaces and roles, feature flags, Stripe subscriptions and plan limits to a Next.js App Router app, with one `.env` line and three files.
+`@nebulr-group/bridge-nextjs` adds sign-in in your own pages, workspaces, flag-based route guards, plans and checkout, the team panel and live updates to a Next.js app (App Router), and server checks for your route handlers that accept and refuse exactly as Bridge's other backends do.
 
-**[The Bridge](https://thebridge.dev/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs)** is a hosted backend for SaaS apps. It gives you sign-in (passwords, magic links, passkeys, social login and SSO), multi-tenant workspaces with roles, Stripe subscriptions with plan limits, and feature flags, all managed from one dashboard. Your AI coding assistant can set it up for you through the [Bridge MCP server](https://thebridge.dev/docs/ai-assistants/mcp/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs).
+**Supported versions:** Next.js 15 and 16 (App Router) with React 19, on Node 20.19 or later (peer ranges `next ^15.0.0 || ^16.0.0`, `react ^19.0.0`, `react-dom ^19.0.0`; `engines.node >=20.19.0`).
 
-> **Let your AI assistant set it up.** Connect the [Bridge MCP server](https://thebridge.dev/docs/ai-assistants/mcp/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs) to Claude, Cursor, Copilot or Gemini CLI and ask it to add Bridge to your app. Not using MCP? Run `npx @nebulr-group/bridge-cli guide add-login` in your project: it detects your framework from `package.json` and prints the steps for your assistant to follow. `npx @nebulr-group/bridge-cli doctor` checks the result.
+> **This is the 1.0 alpha**, built on `@nebulr-group/bridge-react` 1.0 (the front end, re-used as it is) and `@nebulr-group/bridge-auth-core` 1.0. It installs from the `alpha` tag; `latest` stays on 0.x until 1.0.0.
 
-## Quick links
-- [How Bridge works](learning/mechanisms.md) - the whole integration, plan limits, and customising Bridge's pages
-- [SDK auth quickstart](learning/sdk-auth/sdk-quickstart.md) / [Hosted auth quickstart](learning/quickstart/hosted-quickstart.md)
-- [Parity with bridge-svelte](docs/parity-with-svelte.md)
+**[The Bridge](https://thebridge.dev/?utm_source=npm&utm_medium=readme&utm_campaign=bridge-nextjs)** is a hosted backend for SaaS apps: sign-in, multi-tenant workspaces, Stripe subscriptions with plan limits, and feature flags, managed from one dashboard.
+
+## Install
+
+```sh
+npm install @nebulr-group/bridge-nextjs@alpha
+```
 
 ## The whole integration
 
-One line of `.env` and three files. Every other page Bridge needs, it serves.
-
-```env
+```sh
 # .env.local
-NEXT_PUBLIC_BRIDGE_APP_ID=your-app-id
-# only for a stage/local app — the hosted sign-in pages follow it:
-# NEXT_PUBLIC_BRIDGE_API_BASE_URL=https://api-stage.thebridge.dev
+NEXT_PUBLIC_BRIDGE_ISSUER=https://…/identity-access/apps/<your app id>   # the issuer, from your app's settings in Bridge
+BRIDGE_APP_KEY=…                                                          # the app key: server only, never NEXT_PUBLIC_
 ```
 
 ```tsx
-// app/layout.tsx — stays a Server Component; the config is plain data
-import { BridgeProvider } from '@nebulr-group/bridge-nextjs/client';
+// app/layout.tsx
 import '@nebulr-group/bridge-nextjs/styles';
+import { BridgeBootstrap } from '@nebulr-group/bridge-nextjs';
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <BridgeProvider config={{ loginRoute: '/auth/login' }}>{children}</BridgeProvider>
+        <BridgeBootstrap issuer={process.env.NEXT_PUBLIC_BRIDGE_ISSUER!} rules={[{ match: '/', public: true }]}>
+          {children}
+        </BridgeBootstrap>
       </body>
     </html>
   );
@@ -55,121 +41,79 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 ```
 
 ```tsx
-// app/auth/[...bridge]/page.tsx — login, signup, oauth-callback, set-password/[token],
-// forgot-password, magic-link, setup-passkey/[token], workspaces
-import { BridgeAuthRoutes } from '@nebulr-group/bridge-nextjs/client';
-export default function AuthPage() {
+// app/auth/[[...path]]/page.tsx: sign-in, sign-up, email links, profile, security, team…
+import { BridgeAuthRoutes } from '@nebulr-group/bridge-nextjs';
+export default function Auth() {
   return <BridgeAuthRoutes />;
 }
 ```
 
+```ts
+// instrumentation.ts: the server refuses to start without BRIDGE_APP_KEY (never at `next build`)
+export { register } from '@nebulr-group/bridge-nextjs/server';
+```
+
+```ts
+// app/api/reports/route.ts: a person with the flag, or a key the flag's rule lets in
+import { withBridge } from '@nebulr-group/bridge-nextjs/server';
+
+export const GET = withBridge(async (request, { actor }) => Response.json(await reportsFor(actor)), { featureFlag: 'reports' });
+```
+
+`<BridgeBootstrap>` takes bridge-react's settings as props (`issuer`, `rules` with `match`, `public`, `featureFlag`, `redirectTo`, `defaultAccess`, `auth`, `billing`, `flags`, `hosted`, …) and is wired to the App Router: every page no rule marks `public` needs a signed-in person, and a signed-out visitor is sent to `/auth/sign-in`. On the server it renders a public page and nothing of a protected one. The person's token stays in the browser, so a protected page's data comes from your route handlers (call them with `bridgeFetch`), never from a server component.
+
+In your app's settings in Bridge, add your app's address as a browser address and `https://<your app>/auth` as its email-links address. See the [Quickstart](https://github.com/thebridgedev/bridge-nextjs/blob/v1/learning/quickstart/quickstart.md).
+
+## In your components
+
 ```tsx
-// app/subscription/[[...bridge]]/page.tsx: /subscription (a checkout lands here, with a banner), /plan (the paywall), /error
-import { BridgeBillingRoutes } from '@nebulr-group/bridge-nextjs/client';
-export default function SubscriptionPage() {
-  return <BridgeBillingRoutes />;
-}
+'use client';
+import { FeatureFlag, SignOutButton, bridgeFetch, useFlag, useSession } from '@nebulr-group/bridge-nextjs';
+
+const session = useSession();            // loading | signed-out | signed-in
+const reports = useFlag('reports');      // every gate is a flag
+<FeatureFlag flagKey="reports" upgrade><Reports /></FeatureFlag>
+await bridgeFetch('/api/reports');       // your route handler, with the person's token
 ```
 
-Settings resolve as *explicit option > `NEXT_PUBLIC_BRIDGE_*` environment > default*. Plan limits need no page code: a backend `402 QUOTA_EXCEEDED` opens the upgrade dialog; `<QuotaGate>` and `useQuota()` are there when you want more. See [How Bridge works](learning/mechanisms.md).
+Every bridge-react name is here, the same: components, hooks, stores, `logout`, `bridgeFetch`. The package is a client boundary, so a server component (a layout, a page) can render the components, and the hooks and stores are for client components.
 
-## Table of Contents
+## On the server
 
-- [Installation](#installation)
-- [Configuration](#configuration)
-- [Authentication](#authentication)
-- [Feature Flags](#feature-flags)
-- [Payments & Subscriptions](#payments--subscriptions)
-- [Demo Application](#demo-application)
-- [E2E Tests](#e2e-tests)
-- [Publishing & Release](#publishing--release)
+`@nebulr-group/bridge-nextjs/server`, for route handlers, server components, server actions, `instrumentation.ts` and `middleware.ts` / `proxy.ts`, on Node and on the edge runtime:
 
-## Installation
-
-```bash
-npm install @nebulr-group/bridge-nextjs
-```
-
-## Configuration
-
-See the [configuration reference](learning/auth/config/config.md).
-
-## Authentication
-
-For authentication examples and implementation details, see:
-- [SDK auth quickstart](learning/sdk-auth/sdk-quickstart.md)
-- [Hosted auth quickstart](learning/quickstart/hosted-quickstart.md)
-
-### Route protection: which layer guards what
-
-- **Hosted login** (no `loginRoute`): the session is a cookie, and the `withBridgeAuth` middleware is the route guard. It enforces unmatched routes under `defaultAccess: 'protected'` and any rule without `public: true`. It verifies the session token: its PS256 signature against the Bridge JWKS (`<apiBaseUrl>/auth/.well-known/jwks.json`), issuer `<apiBaseUrl>/auth`, audience containing your `appId`, and expiry; a failed check denies.
-- **SDK auth** (`<LoginForm />`, `loginRoute` set): tokens live in the browser, where middleware cannot see them. `withBridgeAuth` steps aside for those requests (it is not authoritative there), and `<ProtectedRoute>` plus your API are the guards.
-- **Neither route guard is authorization.** Every API route must verify the user's token itself.
-
-See [Route guards](learning/auth/securing/route-guards.md#which-layer-guards-what).
-
-## Feature Flags
-
-For feature flag examples and implementation details, see:
-- [Feature flags](learning/feature-flags/feature-flags.md). To gate a route by sign-in and a flag together, put `featureFlag` on a `withBridgeAuth` rule (Next.js runs one middleware): see [Route guards](learning/auth/securing/route-guards.md#sign-in-and-a-feature-flag-on-the-same-route).
-
-## Payments & Subscriptions
-
-`app/subscription/[[...bridge]]/page.tsx` serves the subscription page, the paywall and the checkout return pages. A completed checkout comes back to `/subscription` with a confirmation banner; `billing.successRoute` sends it anywhere else. See [Add billing to your app](learning/billing/setup/add-billing-to-your-app.md) and [Usage limits](learning/billing/limits/usage-limits.md).
-
-## Demo Application
-
-The demo application (`demo/`) is the ten-line shape above plus example pages. Its one demo-only file, `demo/src/test-fixtures/TestBridgeProvider.tsx`, passes the E2E harness's per-worker app id to `<BridgeProvider>`; a real app renders `<BridgeProvider>` directly.
-
-## E2E Tests
-
-E2E tests use Playwright. Run them from the repo root.
-
-1. **Configure env:** Copy `config/.env.test.local.example` to `config/.env.test.local` and fill in the values (test data API key, etc.).
-2. **Pre-setup:** The first step of `test:e2e` runs a pre-setup script that creates/gets the test app and, for local runs only, writes `config/.env.demo.test.local` (the local API root depends on your slot). `config/.env.demo.test.stage` and `config/.env.demo.test.prod` are tracked in git with every key explicit.
-3. **Global setup:** resolves the app id from the test-data API and seeds it into the browser as `localStorage['bridge:appId']`, which the demo passes to `BridgeProvider` (via `demo/src/test-fixtures/TestBridgeProvider.tsx`) — the demo env files deliberately leave `NEXT_PUBLIC_BRIDGE_APP_ID` empty. It then asserts that the demo is serving the environment the Playwright project targets (env pill, API root, and the requests the SDK makes on boot), so a stage run can never quietly drive a local or production backend.
-4. **Install browsers (once):** `npx playwright install`
-5. **Run tests** (always through these scripts — they pass the environment to the webServer that starts the demo on port 3010):
-   - `npm run test:e2e` — local
-   - `npm run test:e2e:stage` — stage
-   - `npm run test:e2e:prod` — prod
-   - `npm run test:e2e:headed` — local with browser visible
-   - `npm run test:e2e:report` — open last HTML report
-
-### Parallelism: one Bridge app per worker
-
-`paymentsAutoRedirect`, `stripeEnabled`, the SSO flags and the plan catalogue are **app-level** settings. Global setup therefore provisions one Bridge app per Playwright worker (`BRIDGE_NEXTJS_TEST_DASHBOARD`, `…_W1`, `…_W2`, … — idempotent by domain and reused across runs; worker 0 keeps the unsuffixed domain), ensures the `TEAM` plan every test account is created on, and seeds each worker's app id into that worker's browser storage. A spec that changes an app-level setting restores it in a `finally`; the `appConfigBaseline` fixture re-applies the baseline if a spec died before its `finally` ran. No spec may delete or rename a plan other specs depend on — use `clearTenantPlan` to put one tenant in the "no plan" state.
-
-## Publishing & Release
-
-Bridge Next.js is published to npm via GitHub Actions. To release a new version, update the version in `bridge-nextjs/package.json`, merge to `main`, and tag the release (e.g. `v0.1.0`).
-
-## Contributing
-
-We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for details.
-
-## Learn more
-
-- [Quickstart](https://thebridge.dev/docs/quickstart/nextjs/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs)
-- [Authentication](https://thebridge.dev/docs/auth/nextjs/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs)
-- [Sign-in inside your app](https://thebridge.dev/docs/sdk-auth/nextjs/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs)
-- [Feature flags](https://thebridge.dev/docs/feature-flags/nextjs/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs)
-- [Branding](https://thebridge.dev/docs/branding/nextjs/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs)
-- [Live updates](https://thebridge.dev/docs/live-updates/nextjs/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs)
-- [Subscriptions and plan limits](https://thebridge.dev/docs/billing/how-it-works/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs)
-
-## Other Bridge packages
-
-| Package | For |
+| Call | What it does |
 |---|---|
-| [`@nebulr-group/bridge-svelte`](https://www.npmjs.com/package/@nebulr-group/bridge-svelte) | SvelteKit |
-| [`@nebulr-group/bridge-react`](https://www.npmjs.com/package/@nebulr-group/bridge-react) | React |
-| [`@nebulr-group/bridge-angular`](https://www.npmjs.com/package/@nebulr-group/bridge-angular) | Angular |
-| [`@nebulr-group/bridge-nestjs`](https://www.npmjs.com/package/@nebulr-group/bridge-nestjs) | NestJS |
-| [`@nebulr-group/bridge-express`](https://www.npmjs.com/package/@nebulr-group/bridge-express) | Express |
-| [`@nebulr-group/bridge-cli`](https://www.npmjs.com/package/@nebulr-group/bridge-cli) | CLI for people and AI agents |
-| [`@nebulr-group/bridge-auth-core`](https://www.npmjs.com/package/@nebulr-group/bridge-auth-core) | Any JavaScript app (core) |
+| `bridge.require(request, { accept, featureFlag, public })` | The caller (a person, or a key), or a `BridgeRefusal` to answer with `refusal.response()`. `accept`: `jwt`, `api_token` or `any` (default). |
+| `withBridge(handler, options)` | A route handler that runs `bridge.require` first and answers refusals; the caller is `context.actor`. |
+| `bridgeMiddleware({ rules, defaultAccess })` | For `middleware.ts` (Next.js 15) or `proxy.ts` (16), on your API's paths (`config.matcher`): answers refusals, returns `undefined` to go on. |
+| `bridge.flags.forRequest(request)`, `forVisitor()`, `forWorkspace(id)` | Flag results for a caller, a visitor, or a workspace (a job). |
+| `bridge.quota(metric, { workspace })`, `bridge.count(actor, metric)` | A plan limit, and "count this". |
+| `bridge.management` | Bridge's management API with the app key: workspaces, members, flags, plans, users. |
+| `verifyWebhook({ body, headers, secrets })` | A webhook's signature, checked (resolves with the event). |
+| `register()` | For `instrumentation.ts`: makes the server's Bridge as the server starts, and stops a server without its app key. |
+
+The server reads `BRIDGE_ISSUER` (else `NEXT_PUBLIC_BRIDGE_ISSUER`) and `BRIDGE_APP_KEY` when it starts; Next.js never writes them into the build. A key reaches a route only through a `featureFlag` (or `public: true`). Tokens are checked against the app's revocation list, so an ended session is refused within seconds; while Bridge cannot be checked the answer is 503, never yes. The answers are the backend credentials reference's, the same as bridge-nestjs and bridge-express give.
+
+All the guides: [the learning docs](https://github.com/thebridgedev/bridge-nextjs/tree/v1/learning).
+
+## Release notes
+
+The 1.0 line ships from the release branch: v1 (the 0.x line stays on `main` and its tags). See [CHANGELOG.md](https://github.com/thebridgedev/bridge-nextjs/blob/v1/CHANGELOG.md); each release names the bridge-react, bridge-nestjs and auth-core versions it has caught up with.
+
+## Working on this repository
+
+```sh
+bash scripts/install-package.sh   # the package's dependencies (BRIDGE_REACT=<tgz> while bridge-react 1.0 is not on npm)
+npm test                          # type check and unit tests: the 31 backend credentials rows on Node and the edge runtime, and more
+npm run build                     # the package into bridge-nextjs/dist
+bash scripts/test-next.sh 15      # type check, unit tests and build on Next.js 15 (16 is the dev default)
+bash scripts/consumer-app.sh 16   # a create-next-app style app from the packed package, started and smoke-tested in Chromium
+npm run dev                       # the demo app (demo/), against the issuer in demo/.env.local
+```
+
+The front end is bridge-react 1.0, re-used as a dependency (`@nebulr-group/bridge-nextjs` re-exports its names and wires `<BridgeBootstrap>` to the App Router). The server side is ported from bridge-nestjs 1.0, the reference for every backend, as bridge-express is.
 
 ## License
 
-[MIT](https://github.com/thebridgedev/bridge-nextjs/blob/main/LICENSE) © Nebulr. Built by [The Bridge](https://thebridge.dev/?utm_source=github&utm_medium=readme&utm_campaign=bridge-nextjs).
+[MIT](https://github.com/thebridgedev/bridge-nextjs/blob/main/LICENSE) © Nebulr.

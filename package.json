@@ -1,34 +1,18 @@
 {
-  "name": "bridge-nextjs-monorepo",
-  "version": "0.1.0-beta.0",
+  "name": "bridge-nextjs-workspace",
+  "version": "1.0.0-alpha.0",
   "private": true,
-  "license": "MIT",
-  "author": "Iman Pouya",
-  "workspaces": ["bridge-nextjs", "demo"],
+  "description": "Bridge Next.js plugin workspace",
   "scripts": {
+    "install:package": "bash scripts/install-package.sh",
+    "build": "npm run build --prefix bridge-nextjs",
+    "test": "npm test --prefix bridge-nextjs",
+    "package": "cd bridge-nextjs && npm pack --pack-destination ../",
+    "test:next": "bash scripts/test-next.sh",
+    "consumer-app": "bash scripts/consumer-app.sh",
     "check:docs-links": "node scripts/check-docs-links.mjs",
-    "dev": "concurrently \"turbo run build:dev --filter=bridge-nextjs\" \"turbo run dev --filter=demo\"",
-    "build": "turbo run build",
-    "lint": "turbo run lint",
-    "clean": "turbo run clean",
-    "package": "turbo run build --filter=bridge-nextjs && cd bridge-nextjs && npm pack",
-    "test:e2e": "bash scripts/check-no-networkidle.sh && npx tsx e2e/playwright/pre-setup.ts test.local && PLAYWRIGHT_PROJECT_NAME=local npx playwright test --project=local --workers=5",
-    "test:e2e:stage": "bash scripts/check-no-networkidle.sh && npx tsx e2e/playwright/pre-setup.ts test.stage && PLAYWRIGHT_PROJECT_NAME=stage npx playwright test --project=stage --workers=5",
-    "test:e2e:prod": "bash scripts/check-no-networkidle.sh && npx tsx e2e/playwright/pre-setup.ts test.prod && PLAYWRIGHT_PROJECT_NAME=prod npx playwright test --project=prod --workers=5",
-    "test:e2e:headed": "bash scripts/check-no-networkidle.sh && npx tsx e2e/playwright/pre-setup.ts test.local && PLAYWRIGHT_PROJECT_NAME=local PLAYWRIGHT_HEADED=true npx playwright test --project=local --workers=5",
-    "test:networkidle-guard": "bash scripts/check-no-networkidle.sh",
-    "test:e2e:report": "npx playwright show-report test-reports/playwright-report",
-    "test:install": "bash scripts/test-install.sh"
+    "dev": "npm run dev --prefix demo",
+    "build:demo": "npm run build --prefix demo"
   },
-  "devDependencies": {
-    "@playwright/test": "^1.58.2",
-    "concurrently": "^8.2.2",
-    "dotenv": "^16.0.0",
-    "dotenv-cli": "^7.4.2",
-    "tsx": "^4.19.0",
-    "turbo": "^1.12.4"
-  },
-  "dependencies": {
-    "jose": "^6.0.10"
-  }
+  "devDependencies": {}
 }
