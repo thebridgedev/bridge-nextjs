@@ -29,8 +29,10 @@ test.describe('@TBP-1190 the Next.js app from the packed package', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a protected page sends a signed-out visitor to sign-in, and its content never reached the browser', async ({ page }) => {
-    const html = await (await page.request.get('/account')).text();
+  // A protected page is not drawn on the server, but a server component's own content still travels in the page's
+  // React Server Components payload: the README says to keep anything secret out of server components.
+  test('a protected page sends a signed-out visitor to sign-in, and is never drawn for them', async ({ page }) => {
+    const html = (await (await page.request.get('/account')).text()).replace(/<script[\s\S]*?<\/script>/g, '');
     expect(html).not.toContain('data-testid="account"');
     const errors = await open(page, '/account');
     await expect(page).toHaveURL(/\/auth\/sign-in/);

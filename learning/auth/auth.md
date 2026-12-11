@@ -4,7 +4,7 @@
 
 `<BridgeBootstrap>` in the root layout guards every page with its `rules`: `match` (a path, `*` one segment, `**` any number), `public: true`, `featureFlag`, `redirectTo`. A page no rule opens needs a signed-in person; a signed-out visitor goes to `/auth/sign-in` and comes back after.
 
-The person's token stays in the browser. So on the server `<BridgeBootstrap>` renders a public page in full and nothing of a protected one, and a protected page shows in the browser once the rules allow it. Keep a protected page's data out of server components: load it from a route handler with `bridgeFetch`, where the server checks the caller.
+The person's token stays in the browser, so the server cannot tell who is visiting a page. On the server `<BridgeBootstrap>` draws a public page in full and nothing of a protected one, and a protected page shows in the browser once the rules allow it. But a server component's own output still travels to every visitor in the page's React Server Components payload, protected page or not: keep anything secret out of server components, and load a protected page's data from a route handler with `bridgeFetch`, where `bridge.require` checks the caller.
 
 `<BridgeAuthRoutes>` at `app/auth/[[...path]]/page.tsx` draws sign-in, sign-up, email links, forgot and set password, invites, workspaces, profile, security and team.
 
