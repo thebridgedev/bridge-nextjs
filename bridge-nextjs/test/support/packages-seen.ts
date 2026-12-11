@@ -16,7 +16,7 @@ async function serverWatched() {
     sent.push({ path: new URL(asked.url).pathname, key: asked.headers.get('x-api-key'), bearer: asked.headers.has('authorization'), client: asked.headers.get('bridge-client') });
     return issuer.fetch(input, init);
   }) as typeof fetch;
-  const server = createBridgeServer({ issuer: issuer.issuer, appKey: 'app-key', fetch: watched });
+  const server = createBridgeServer({ issuer: issuer.issuer, appKey: 'app-key', fetch: watched, session: false });
   return { issuer, sent, server };
 }
 

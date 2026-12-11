@@ -1,4 +1,4 @@
-import { createBridgeServer as createAuthCoreServer, type BridgeServer, type BridgeServerOptions } from '@nebulr-group/bridge-auth-core/server';
+import { createBridgeServer as createAuthCoreServer, type BridgeServer, type BridgeServerOptions, type ServerSessionOptions } from '@nebulr-group/bridge-auth-core/server';
 import { VERSION } from '../version.js';
 
 /** What this package says it is in `Bridge-Client` (auth-core adds its own name after it). */
@@ -13,6 +13,28 @@ export function processEnv(): Record<string, string | undefined> {
 export function building(env: Record<string, string | undefined> = processEnv()): boolean {
   return env['NEXT_PHASE'] === 'phase-production-build';
 }
+
+/**
+ * Why the server will not start without the session secret (server session design Q2, Q5): a Next.js app renders pages
+ * on the server, so its server signs people in itself and seals their session in two cookies with the app's own secret.
+ */
+export const NO_SESSION_SECRET =
+  '[bridge] bridge-nextjs has no session secret: set BRIDGE_SESSION_SECRET in the environment `next start` (or `next dev`) ' +
+  "runs with, or pass `session: { secret: [...] }` to register() and bridgeMiddleware(). It is the app's own secret that " +
+  'seals the sign-in cookies (at least 32 characters, for example 32 random bytes in base64), separate from the app key, ' +
+  'kept in the server\'s secrets (never a NEXT_PUBLIC_ variable). Next.js reads it when the server starts, never at `next build`. ' +
+  'An app with no pages on this server (route handlers only) can turn the session off: `session: false`.';
+
+/** The server session's settings, when they are not given: the secret from BRIDGE_SESSION_SECRET (comma-separated, newest first). */
+export function sessionSettings(given: ServerSessionOptions | false | undefined, env: Record<string, string | undefined>): ServerSessionOptions | null | 'missing' {
+  if (given === false) return null;
+  if (given !== undefined) return given;
+  const secrets = (env['BRIDGE_SESSION_SECRET'] ?? '').split(',').map((each) => each.trim()).filter((each) => each !== '');
+  return secrets.length === 0 ? 'missing' : { secret: secrets };
+}
+
+/** The server's settings as `register` and `createBridgeServer` take them: auth-core's, with `session: false` to turn the session off. */
+export type ServerOptions = Partial<Omit<BridgeServerOptions, 'session'>> & { readonly session?: ServerSessionOptions | false };
 
 interface Made {
   readonly issuer: string;
@@ -44,18 +66,25 @@ export const NO_ISSUER =
  * named to Bridge in `Bridge-Client`.
  *
  * Throws without the app key (a blank one counts as none): Bridge serves the app's revocation list to the app's own key
- * only, so a server without it could check no token. While `next build` runs it never throws.
+ * only, so a server without it could check no token. Throws without the session secret too (`BRIDGE_SESSION_SECRET`,
+ * or `session: { secret }`), unless `session: false`: the server sign-in session is on by default. While `next build`
+ * runs it never throws.
  */
-export function createBridgeServer(options: Partial<BridgeServerOptions> = {}, env: Record<string, string | undefined> = processEnv()): BridgeServer {
+export function createBridgeServer(options: ServerOptions = {}, env: Record<string, string | undefined> = processEnv()): BridgeServer {
   const issuer = (options.issuer ?? env['BRIDGE_ISSUER'] ?? env['NEXT_PUBLIC_BRIDGE_ISSUER'] ?? '').trim();
   if (issuer === '') throw new Error(NO_ISSUER);
   // An app key given as '' or spaces is missing too: never let a blank value through as "no key, check nothing".
   const appKey = (options.appKey ?? env['BRIDGE_APP_KEY'] ?? '').trim();
   if (appKey === '' && !building(env)) throw new Error(NO_APP_KEY);
+  // The server sign-in session is on unless turned off (Q5). While `next build` runs no secret is there: none is made.
+  const session = building(env) ? null : sessionSettings(options.session, env);
+  if (session === 'missing') throw new Error(NO_SESSION_SECRET);
+  const { session: _given, ...rest } = options;
   const server = createAuthCoreServer({
-    ...options,
+    ...rest,
     issuer,
     ...(appKey === '' ? {} : { appKey }),
+    ...(session === null ? {} : { session }),
     // auth-core names bridge-nextjs, then itself, in Bridge-Client on every request to Bridge that carries a credential,
     // so the app's command center lists this server without anyone signing in. Information only.
     packages: [PACKAGE, ...(options.packages ?? []).filter((each) => each.name !== PACKAGE.name)],

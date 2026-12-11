@@ -7,7 +7,8 @@ import { bridgeWith } from './support/routes.js';
 const row = BACKEND_CREDENTIALS[0]!;
 
 describe('bridgeMiddleware', () => {
-  const middleware = (options: Parameters<ReturnType<typeof bridgeMiddlewareOn>>[0]) => bridgeMiddlewareOn(bridgeWith(bridgeFor(row)))(options);
+  // The API checks on their own (`session: false`); session mode is in session.spec.ts.
+  const middleware = (options: Parameters<ReturnType<typeof bridgeMiddlewareOn>>[0]) => bridgeMiddlewareOn(bridgeWith(bridgeFor(row)))({ session: false, ...options });
 
   it('stops the start on bridge-nestjs\'s old keys, a GraphQL rule, or a rule without match', () => {
     expect(() => middleware({ rules: [{ path: '/x' } as never] })).toThrow(/old keys `path` \/ `privilege`/);

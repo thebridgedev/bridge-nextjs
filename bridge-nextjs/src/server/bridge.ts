@@ -1,10 +1,12 @@
-import { BridgeRefusal, type Actor, type BridgeServer, type FlagSet, type Hint, type QuotaSnapshot, type RequestLike as CoreRequest, type VerifyOptions } from '@nebulr-group/bridge-auth-core/server';
+import { BridgeRefusal, type Actor, type BridgeServer, type FlagSet, type Hint, type QuotaSnapshot, type RequestLike as CoreRequest, type ResolvedSession, type ServerSessionOptions, type VerifyOptions } from '@nebulr-group/bridge-auth-core/server';
+import { NextResponse } from 'next/server';
 import { workspaceNamedBy } from './key-workspace.js';
 import { createBridgeManagement, type BridgeManagement } from './management.js';
 import { BRIDGE_DEFAULTS, type BridgeMiddlewareOptions, type BridgeSetup, type FeatureFlagRequirement } from './options.js';
 import { bridgeStateOf, header, setBridgeState, type RequestLike } from './request.js';
 import { requireCaller, type Accept, type Log } from './require-caller.js';
 import { compileRules, findRule } from './rules.js';
+import { absoluteLocation, bringsCredential, clientAddress, decidePage, hasSessionCookie, isPageLoad, MIDDLEWARE_MARK, NOT_MIDDLEWARE, withCookieLines } from './session.js';
 import { createBridgeServer, processEnv, serverOptionsOf } from './server.js';
 
 type Hints = Readonly<Record<string, Hint>>;
@@ -84,6 +86,17 @@ export interface Bridge {
 /** A route handler as Next.js calls it: the request, and a context with the route's `params`. */
 export type RouteHandler<R extends Request = Request, C = unknown> = (request: R, context: C) => Response | Promise<Response>;
 
+/**
+ * A render, route handler or server action the middleware did not pass the session on to (section 8): it carries the
+ * session's cookies, no credential of its own, and not the middleware's mark. Refused `misconfigured`, never answered
+ * as if nobody were signed in.
+ */
+function refuseWithoutMiddleware(request: RequestLike): void {
+  if (hasSessionCookie(request) && !bringsCredential(request) && header(request, MIDDLEWARE_MARK) === undefined) {
+    throw new BridgeRefusal(500, { statusCode: 500, error: 'Internal Server Error', code: 'misconfigured', message: NOT_MIDDLEWARE });
+  }
+}
+
 /** Makes a Bridge on a server: `server()` is asked on each use, so the server can be made late (on first use). */
 export function bridgeOn(server: () => BridgeServer, setup: () => BridgeSetup): Bridge {
   const settings = () => {
@@ -97,7 +110,8 @@ export function bridgeOn(server: () => BridgeServer, setup: () => BridgeSetup): 
     };
   };
 
-  const forRequest = (request: RequestLike, hints: Hints = {}): Promise<FlagSet> => {
+  const forRequest = async (request: RequestLike, hints: Hints = {}): Promise<FlagSet> => {
+    refuseWithoutMiddleware(request);
     const state = bridgeStateOf(request);
     if (state !== undefined && Object.keys(hints).length === 0) return state.flags();
     if (state !== undefined && state.actor === null) return server().flags.forVisitor(hints);
@@ -116,6 +130,7 @@ export function bridgeOn(server: () => BridgeServer, setup: () => BridgeSetup): 
       return server().ready;
     },
     async require(request: RequestLike, given: RequireOptions = {}): Promise<Actor> {
+      refuseWithoutMiddleware(request);
       const { strictWrites, manageRoute, log } = settings();
       const method = (given.method ?? request.method ?? 'GET').toUpperCase();
       const strict = given.strict ?? (strictWrites && WRITES.has(method));
@@ -195,17 +210,31 @@ export function withBridgeOn(bridge: Bridge) {
 }
 
 /**
- * A middleware (Next.js 15 `middleware.ts`) or proxy (Next.js 16 `proxy.ts`) that checks every request it is given
- * against the rules, as bridge-nestjs's guard checks a route: answers a refusal itself, and returns `undefined` (go on)
- * for a request it lets through. Give it your API's paths only (`config.matcher`): a page load carries no credential
- * (the person's token stays in the browser), so `<BridgeBootstrap>`'s rules guard pages.
+ * A middleware (Next.js 15 `middleware.ts`) or proxy (Next.js 16 `proxy.ts`).
+ *
+ * In session mode (the default, server session design 9.2): it answers the session routes, opens and renews the
+ * session, writes its cookies on every answer (a redirect and a refusal too), decides a page load by the rules before
+ * anything renders (a signed-out visitor is sent to sign-in, so a protected page's HTML and data never reach them), and
+ * passes the request on with the person's access token as `Authorization: Bearer` and its mark, where route handlers,
+ * server components and server actions read it with `bridge.require`. Give it every page, route handler and the session
+ * routes (`config.matcher`, leaving out Next.js's static files). Only it renews the session: a render cannot write
+ * cookies.
+ *
+ * With `session: false`: it checks every request it is given against the rules, as bridge-nestjs's guard checks a
+ * route, answers a refusal itself and returns `undefined` (go on) otherwise. Give it your API's paths only.
+ *
+ * `useSession` is told the session's settings once, so the server it runs on is made with them.
  */
-export function bridgeMiddlewareOn(bridge: Bridge) {
+export function bridgeMiddlewareOn(bridge: Bridge, useSession: (session: ServerSessionOptions | false | undefined) => void = () => undefined) {
   return function bridgeMiddleware(options: BridgeMiddlewareOptions = {}) {
-    const rules = compileRules(options.rules ?? []);
+    const given = options.rules ?? [];
+    const rules = compileRules(given);
     const defaultAccess = options.defaultAccess ?? BRIDGE_DEFAULTS.defaultAccess;
     if (defaultAccess !== 'public' && defaultAccess !== 'protected') throw new Error(`[bridge] defaultAccess is 'public' or 'protected', not '${String(defaultAccess)}'.`);
-    return async (request: Request & { readonly nextUrl?: { readonly pathname: string } }): Promise<Response | undefined> => {
+    useSession(options.session);
+
+    /** Decides an API request by the rules: undefined to go on, or the refusal to answer. */
+    const checkApi = async (request: RequestLike): Promise<Response | undefined> => {
       const rule = findRule(rules, request);
       const open = rule !== undefined ? rule.public === true : defaultAccess === 'public';
       try {
@@ -215,6 +244,56 @@ export function bridgeMiddlewareOn(bridge: Bridge) {
         if (error instanceof BridgeRefusal) return error.response();
         throw error;
       }
+    };
+
+    if (options.session === false) {
+      return async (request: Request & { readonly nextUrl?: { readonly pathname: string } }): Promise<Response | undefined> => checkApi(request);
+    }
+
+    return async (request: Request & { readonly nextUrl?: { readonly pathname: string } }): Promise<Response | undefined> => {
+      const server = bridge.server;
+      // The session routes: start, callback, token, workspace, sign-out.
+      const answered = await server.session.handle(request, { address: clientAddress(request) });
+      if (answered !== null) return absoluteLocation(answered, request.url);
+
+      const page = isPageLoad(request);
+      let resolved: ResolvedSession | null;
+      try {
+        resolved = await server.session.resolve(request);
+      } catch (error) {
+        // 403 cross-site for a write known only by the cookies; 503 while Bridge cannot renew the token.
+        if (error instanceof BridgeRefusal) return error.response();
+        throw error;
+      }
+      const lines = resolved?.setCookie ?? [];
+      // What the route or page is given: the request's headers, with the session's token as its bearer and the mark. A
+      // mark the browser sent itself never passes.
+      const forwarded = new Headers(request.headers);
+      forwarded.delete(MIDDLEWARE_MARK);
+      // A page load with an ended session renders signed out (the rules send it to sign in); an API call carries the
+      // old token on, so the check answers 401 `revoked` as for any bearer.
+      const authorization = resolved === null || (page && resolved.actor === null) ? null : resolved.authorization;
+      if (authorization) forwarded.set('authorization', authorization);
+      forwarded.set(MIDDLEWARE_MARK, '1');
+      const passed = { headers: forwarded, method: request.method, url: request.url, ...(request.nextUrl === undefined ? {} : { nextUrl: request.nextUrl }) };
+
+      if (page) {
+        let signedIn = resolved?.actor?.kind === 'person';
+        if (resolved === null && bringsCredential(request)) {
+          const checked = await server.check({ headers: forwarded } as unknown as CoreRequest);
+          signedIn = checked.ok && checked.actor.kind === 'person';
+        }
+        const decision = await decidePage(given, defaultAccess, new URL(request.url), signedIn, async () => {
+          const flags = await bridge.flags.forRequest(passed).catch(() => null);
+          return (key: string) => flags?.enabled(key) ?? false;
+        });
+        if (decision.type === 'redirect') return withCookieLines(NextResponse.redirect(new URL(decision.to, request.url), 307), lines);
+        if (decision.type === 'forbidden') return withCookieLines(new Response('Forbidden', { status: 403 }), lines);
+      } else {
+        const refused = await checkApi(passed);
+        if (refused !== undefined) return withCookieLines(refused, lines);
+      }
+      return withCookieLines(NextResponse.next({ request: { headers: forwarded } }), lines);
     };
   };
 }
@@ -249,10 +328,25 @@ function appServer(): BridgeServer {
   return state.server;
 }
 
+/**
+ * The session settings `bridgeMiddleware({ session })` gives: kept with the app's setup, so the server is made with them
+ * (a server made before with other session settings is replaced). Left out, the setup's own (or the environment's) stand.
+ */
+function useAppSession(session: ServerSessionOptions | false | undefined): void {
+  if (session === undefined) return;
+  const state = shared();
+  if (JSON.stringify(state.setup.session) === JSON.stringify(session)) return;
+  state.setup = { ...state.setup, session };
+  if (state.server !== null) void state.server.close().catch(() => undefined);
+  state.server = null;
+}
+
 /** Sets up the app's Bridge (for `register`), replacing a server made before with other settings. */
 export function setUp(setup: BridgeSetup): BridgeServer {
   const state = shared();
-  state.setup = setup;
+  // The middleware's session settings, given before, stay unless this setup names its own.
+  const kept = state.setup.session;
+  state.setup = setup.session === undefined && kept !== undefined ? { ...setup, session: kept } : setup;
   if (state.server !== null) void state.server.close().catch(() => undefined);
   state.server = null;
   return appServer();
@@ -277,5 +371,5 @@ export const bridge: Bridge = bridgeOn(appServer, () => shared().setup);
 export const withBridge = withBridgeOn(bridge);
 
 /** The middleware or proxy, on the app's Bridge. */
-export const bridgeMiddleware = bridgeMiddlewareOn(bridge);
+export const bridgeMiddleware = bridgeMiddlewareOn(bridge, useAppSession);
 

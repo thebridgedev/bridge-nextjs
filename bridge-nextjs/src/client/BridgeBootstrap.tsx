@@ -23,8 +23,13 @@
  * }
  * ```
  *
- * On the server it renders a page open to everyone (a rule with `public: true`) and nothing of any other page: those
- * show in the browser once the route rules allow them, and a signed-out visitor is sent to sign-in.
+ * The server sign-in session is on (`serverSession`, default `true`: the routes at `/auth/session`, or the path the
+ * server's `session.base` names): `bridgeMiddleware` decides each page by the same rules before it renders, so a
+ * protected page renders on the server with the person's data, and the page takes only 5-minute access tokens from the
+ * server. People sign in with the app's own forms, or on Bridge's hosted page when the app's "Where users sign in"
+ * setting says so. `serverSession={false}` keeps the session in the browser, for an
+ * app whose middleware runs with `session: false`: then the server renders a page open to everyone and nothing of any
+ * other page.
  */
 import { BridgeBootstrap as ReactBridgeBootstrap, type BridgeLocation } from '@nebulr-group/bridge-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -56,7 +61,7 @@ function QueryFollower({ onChange }: { onChange: (search: string) => void }) {
 /** What this package says it is in `Bridge-Client`: before bridge-react, which names itself, then auth-core (TBP-1257). */
 const PACKAGE = { name: 'bridge-nextjs', version: VERSION } as const;
 
-export function BridgeBootstrap({ children, packages, ...props }: BridgeBootstrapProps) {
+export function BridgeBootstrap({ children, packages, serverSession = true, ...props }: BridgeBootstrapProps) {
   // Outermost first: a package an app builds on this one comes before bridge-nextjs.
   const named = useMemo(() => [...(packages ?? []).filter((each) => each.name !== PACKAGE.name), PACKAGE], [packages]);
   const pathname = usePathname() ?? '/';
@@ -109,7 +114,7 @@ export function BridgeBootstrap({ children, packages, ...props }: BridgeBootstra
       <Suspense fallback={null}>
         <QueryFollower onChange={onQuery} />
       </Suspense>
-      <ReactBridgeBootstrap {...props} packages={named} location={location} navigate={navigate}>
+      <ReactBridgeBootstrap {...props} serverSession={serverSession} packages={named} location={location} navigate={navigate}>
         {children}
       </ReactBridgeBootstrap>
     </>

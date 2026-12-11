@@ -39,10 +39,10 @@ describe('route rules with a method (TBP-1288)', () => {
   });
 
   async function start(rules: RouteRule[], defaultAccess: 'public' | 'protected') {
-    server = createBridgeServer({ issuer: issuer.issuer, appKey: 'app-key-for-tests', fetch: issuer.fetch, revocationIntervalMs: 50, usageFlushMs: 20 } as never);
+    server = createBridgeServer({ issuer: issuer.issuer, appKey: 'app-key-for-tests', fetch: issuer.fetch, revocationIntervalMs: 50, usageFlushMs: 20, session: false } as never);
     const bridge = bridgeWith(server);
     await bridge.ready;
-    const middleware = bridgeMiddlewareOn(bridge)({ rules, defaultAccess });
+    const middleware = bridgeMiddlewareOn(bridge)({ rules, defaultAccess, session: false });
     return async (method: 'GET' | 'HEAD' | 'POST', path: string, bearer?: string): Promise<number> => {
       const request = new Request(`http://app.test${path}`, { method, headers: bearer === undefined ? {} : { authorization: `Bearer ${bearer}` } });
       const refused = await middleware(request);

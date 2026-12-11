@@ -59,14 +59,47 @@ export function requireApp(server: BridgeServer): { app: App; bridge: Bridge } {
 }
 
 /**
+ * Next.js's handling of what the middleware or proxy answers: `undefined` or `NextResponse.next({ request })` goes on to
+ * the route, with the request headers the middleware set (`x-middleware-override-headers` names them, each in
+ * `x-middleware-request-<name>`) and the answer's own `Set-Cookie` lines added to the route's answer; anything else is
+ * the answer.
+ */
+export async function throughMiddleware(
+  middleware: (request: Request) => Promise<Response | undefined>,
+  request: Request,
+): Promise<{ readonly answer: Response } | { readonly request: Request; readonly lines: readonly string[] }> {
+  const answered = await middleware(request.clone());
+  if (answered === undefined) return { request, lines: [] };
+  if (answered.headers.get('x-middleware-next') !== '1') return { answer: answered };
+  const names = answered.headers.get('x-middleware-override-headers');
+  let headers = request.headers;
+  if (names !== null) {
+    headers = new Headers();
+    for (const name of names.split(',').map((each) => each.trim()).filter((each) => each !== '')) {
+      const value = answered.headers.get(`x-middleware-request-${name}`);
+      if (value !== null) headers.set(name, value);
+    }
+  }
+  const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.clone().arrayBuffer();
+  return { request: new Request(request.url, { method: request.method, headers, ...(body === undefined ? {} : { body }) }), lines: answered.headers.getSetCookie() };
+}
+
+/** A server without a session of its own (the backend stand-in) as auth-core answers without session cookies: no session. */
+export function withoutSessionCookies(server: BridgeServer): BridgeServer {
+  if ((server as { session?: unknown }).session !== undefined) return server;
+  return Object.assign(Object.create(server) as BridgeServer, server, { session: { handle: async () => null, resolve: async () => null } });
+}
+
+/**
  * The routes decided by `bridgeMiddleware` and its rules, as `middleware.ts` / `proxy.ts` runs before the route:
  * `gated` needs the flag `reports`, `ungated` only a credential, `open` is public. `people-only` and `keys-only` are
  * public to the middleware and call `bridge.require` with their `accept`, as a route limits itself to one kind of
  * credential. Between the two, Next.js hands the route a new request object, as here.
  */
 export function middlewareApp(server: BridgeServer, options: BridgeMiddlewareOptions = {}): { app: App; bridge: Bridge } {
-  const bridge = bridgeWith(server);
+  const bridge = bridgeWith(options.session === false || options.session === undefined ? server : withoutSessionCookies(server));
   const middleware = bridgeMiddlewareOn(bridge)({
+    session: false,
     rules: [
       { match: '/gated', featureFlag: 'reports' },
       { match: '/open', public: true },
@@ -75,9 +108,10 @@ export function middlewareApp(server: BridgeServer, options: BridgeMiddlewareOpt
     ],
     ...options,
   });
-  const app: App = async (request) => {
-    const refused = await middleware(request.clone());
-    if (refused !== undefined) return refused;
+  const app: App = async (given) => {
+    const passed = await throughMiddleware(middleware, given);
+    if ('answer' in passed) return passed.answer;
+    const request = passed.request;
     const route = routeOf(request);
     if (ROUTES[route] === undefined) return notFound();
     if (route === 'people-only' || route === 'keys-only') {

@@ -15,9 +15,10 @@ In `.env.local`:
 ```sh
 NEXT_PUBLIC_BRIDGE_ISSUER=https://api.thebridge.dev/identity-access/apps/<your app id>
 BRIDGE_APP_KEY=<your app key>
+BRIDGE_SESSION_SECRET=<32 random characters or more: openssl rand -base64 32>
 ```
 
-The issuer is in your app's settings in Bridge. The app key is the server's own: make one with `bridge key create` or on the dashboard's Keys page, and never give it a `NEXT_PUBLIC_` name (those are written into the pages). In your app's settings in Bridge, add your app's address as a browser address and `https://<your app>/auth` as its email-links address.
+The issuer is in your app's settings in Bridge. The app key is the server's own: make one with `bridge key create` or on the dashboard's Keys page, and never give it a `NEXT_PUBLIC_` name (those are written into the pages). The session secret is your app's own: it seals the sign-in cookies. In your app's settings in Bridge, add your app's address as a browser address, `https://<your app>/auth/session/callback` as a sign-in return, and `https://<your app>/auth` as its email-links address.
 
 ## 3. The root layout
 
@@ -59,7 +60,15 @@ export default function Auth() {
 export { register } from '@nebulr-group/bridge-nextjs/server';
 ```
 
-The server now refuses to start without `BRIDGE_APP_KEY` (never at `next build`).
+```ts
+// proxy.ts (Next.js 16; on 15, middleware.ts with `export const middleware`)
+import { bridgeMiddleware } from '@nebulr-group/bridge-nextjs/server';
+
+export const proxy = bridgeMiddleware({ rules: [{ match: '/', public: true }] });
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };
+```
+
+The server now refuses to start without `BRIDGE_APP_KEY` or `BRIDGE_SESSION_SECRET` (never at `next build`). The proxy holds the sign-in session and sends a signed-out visitor from a protected page to sign in before the page renders, so a server component on a protected page can show the person's data: `await bridge.require({ headers: await headers() }, { public: true })`.
 
 ```ts
 // app/api/reports/route.ts

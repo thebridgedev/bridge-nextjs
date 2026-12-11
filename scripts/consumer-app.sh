@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The app from the packed package (TBP-741, TBP-1190): packs bridge-nextjs, installs the tarball into a small
 # create-next-app style app (App Router) on Next.js 15 or 16 with React 19, builds it with no server secret, checks
-# the server refuses to start without the app key, then starts it next to a fake Bridge and runs a browser smoke test
-# against it (Chromium): sign-in page, a protected page sent to sign-in, hosted sign-in from the issuer's metadata,
+# the server refuses to start without the app key or the session secret, then starts it next to a fake Bridge and runs a browser smoke test
+# against it (Chromium): sign-in page, a protected page sent to sign-in by the server session before it renders, one
+# sign-in start per sign-in page view, hosted sign-in from the issuer's metadata,
 # one auth-core, and the same answers from route handlers on Node and on the edge and from the middleware / proxy.
 #
 #   scripts/consumer-app.sh 15                     Next.js 15 (the oldest supported major)
@@ -46,11 +47,12 @@ tar --exclude=node_modules --exclude=.next -cf - -C "$FIXTURE" . | tar -xf - -C 
 cd "$WORK"
 SMOKE_CONFIG="${SMOKE_CONFIG:-$WORK/smoke/playwright.config.ts}"
 
-# Next.js 15 runs middleware.ts (edge); 16 renamed it proxy.ts (Node). The same bridgeMiddleware either way.
+# Next.js 15 runs middleware.ts (edge); 16 renamed it proxy.ts (Node). The same bridgeMiddleware either way, over every
+# page and route handler: it holds the server sign-in session.
 if [ "$NEXT" = 15 ]; then
-  printf "import { check } from './gate';\n\nexport function middleware(request: Request) {\n  return check(request);\n}\n\nexport const config = { matcher: ['/api/mw/:path*'] };\n" > middleware.ts
+  printf "import { check } from './gate';\n\nexport function middleware(request: Request) {\n  return check(request);\n}\n\nexport const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };\n" > middleware.ts
 else
-  printf "import { check } from './gate';\n\nexport function proxy(request: Request) {\n  return check(request);\n}\n\nexport const config = { matcher: ['/api/mw/:path*'] };\n" > proxy.ts
+  printf "import { check } from './gate';\n\nexport function proxy(request: Request) {\n  return check(request);\n}\n\nexport const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };\n" > proxy.ts
 fi
 
 echo "==> Next.js $NEXT: install the packed package"
@@ -65,38 +67,45 @@ echo "auth-core installed: $copies"
 [ "$(printf '%s\n' "$copies" | grep -c .)" = 1 ] || { echo "more than one auth-core version installed" >&2; npm ls @nebulr-group/bridge-auth-core --all >&2; exit 1; }
 [ "$(npm ls @nebulr-group/bridge-auth-core --all --parseable 2>/dev/null | sort -u | grep -c .)" = 1 ] || { echo "auth-core installed in more than one place" >&2; npm ls @nebulr-group/bridge-auth-core --all >&2; exit 1; }
 
-echo "==> Next.js $NEXT: build, with no Bridge secret in the environment (a build never needs the app key)"
-env -u BRIDGE_APP_KEY -u BRIDGE_ISSUER NEXT_PUBLIC_BRIDGE_ISSUER="$FAKE/identity-access/apps/app-test" NEXT_PUBLIC_HOSTED_ISSUER="$FAKE/identity-access/apps/app-hosted" NEXT_TELEMETRY_DISABLED=1 npx next build
+echo "==> Next.js $NEXT: build, with no Bridge secret in the environment (a build never needs the app key or session secret)"
+env -u BRIDGE_APP_KEY -u BRIDGE_SESSION_SECRET -u BRIDGE_ISSUER NEXT_PUBLIC_BRIDGE_ISSUER="$FAKE/identity-access/apps/app-test" NEXT_PUBLIC_HOSTED_ISSUER="$FAKE/identity-access/apps/app-hosted" NEXT_TELEMETRY_DISABLED=1 npx next build
 
 echo "==> start the fake Bridge"
 node fake-bridge.mjs & pids+=($!)
 for _ in $(seq 1 60); do curl -fs -o /dev/null "$FAKE/identity-access/apps/app-test/.well-known/openid-configuration" && break; sleep 0.5; done
 
-# TBP-1288: the server refuses to START without the app key (missing, or blank), with the message, and exits.
-for how in missing blank; do
-  echo "==> Next.js $NEXT: start with the app key $how: must refuse"
+# A session secret for this throwaway app only (the fake Bridge's tokens are worthless).
+SESSION_SECRET="consumer-app-session-secret-for-the-smoke-test-only"
+# TBP-1288, TBP-1190: the server refuses to START without the app key or the session secret (missing, or blank), with
+# the message, and exits.
+for how in key-missing key-blank secret-missing secret-blank; do
+  echo "==> Next.js $NEXT: start with the ${how/-/ }: must refuse"
   log="$WORK/start-$how.log"
-  if [ "$how" = missing ]; then
-    env -u BRIDGE_APP_KEY BRIDGE_ISSUER="$FAKE/identity-access/apps/app-test" NEXT_TELEMETRY_DISABLED=1 npx next start -H 127.0.0.1 -p "$APP_PORT" > "$log" 2>&1 & pid=$!
-  else
-    BRIDGE_APP_KEY='   ' BRIDGE_ISSUER="$FAKE/identity-access/apps/app-test" NEXT_TELEMETRY_DISABLED=1 npx next start -H 127.0.0.1 -p "$APP_PORT" > "$log" 2>&1 & pid=$!
-  fi
+  case "$how" in
+    key-missing) env -u BRIDGE_APP_KEY BRIDGE_SESSION_SECRET="$SESSION_SECRET" BRIDGE_ISSUER="$FAKE/identity-access/apps/app-test" NEXT_TELEMETRY_DISABLED=1 npx next start -H 127.0.0.1 -p "$APP_PORT" > "$log" 2>&1 & pid=$! ;;
+    key-blank) BRIDGE_APP_KEY='   ' BRIDGE_SESSION_SECRET="$SESSION_SECRET" BRIDGE_ISSUER="$FAKE/identity-access/apps/app-test" NEXT_TELEMETRY_DISABLED=1 npx next start -H 127.0.0.1 -p "$APP_PORT" > "$log" 2>&1 & pid=$! ;;
+    secret-missing) env -u BRIDGE_SESSION_SECRET BRIDGE_APP_KEY=test-app-key BRIDGE_ISSUER="$FAKE/identity-access/apps/app-test" NEXT_TELEMETRY_DISABLED=1 npx next start -H 127.0.0.1 -p "$APP_PORT" > "$log" 2>&1 & pid=$! ;;
+    secret-blank) BRIDGE_SESSION_SECRET='  ' BRIDGE_APP_KEY=test-app-key BRIDGE_ISSUER="$FAKE/identity-access/apps/app-test" NEXT_TELEMETRY_DISABLED=1 npx next start -H 127.0.0.1 -p "$APP_PORT" > "$log" 2>&1 & pid=$! ;;
+  esac
   stopped=no
   for _ in $(seq 1 60); do kill -0 "$pid" 2>/dev/null || { stopped=yes; break; }; sleep 0.5; done
-  if [ "$stopped" = no ]; then kill "$pid" 2>/dev/null || true; cat "$log" >&2; echo "the server kept running without the app key ($how)" >&2; exit 1; fi
+  if [ "$stopped" = no ]; then kill "$pid" 2>/dev/null || true; cat "$log" >&2; echo "the server kept running ($how)" >&2; exit 1; fi
   code=0; wait "$pid" || code=$?
-  [ "$code" != 0 ] || { cat "$log" >&2; echo "the server exited 0 without the app key ($how)" >&2; exit 1; }
-  grep -q '\[bridge\] bridge-nextjs has no app key' "$log" || { cat "$log" >&2; echo "no app-key message ($how)" >&2; exit 1; }
+  [ "$code" != 0 ] || { cat "$log" >&2; echo "the server exited 0 ($how)" >&2; exit 1; }
+  case "$how" in key-*) message='\[bridge\] bridge-nextjs has no app key' ;; *) message='\[bridge\] bridge-nextjs has no session secret' ;; esac
+  grep -q "$message" "$log" || { cat "$log" >&2; echo "no message ($how)" >&2; exit 1; }
   echo "refused to start (exit $code) with the message"
 done
 
-echo "==> Next.js $NEXT: start the app with its app key"
-BRIDGE_APP_KEY=test-app-key BRIDGE_ISSUER="$FAKE/identity-access/apps/app-test" NEXT_TELEMETRY_DISABLED=1 npx next start -H 127.0.0.1 -p "$APP_PORT" > "$WORK/server.log" 2>&1 & pids+=($!)
+echo "==> Next.js $NEXT: start the app with its app key and session secret"
+BRIDGE_APP_KEY=test-app-key BRIDGE_SESSION_SECRET="$SESSION_SECRET" BRIDGE_ISSUER="$FAKE/identity-access/apps/app-test" NEXT_TELEMETRY_DISABLED=1 npx next start -H 127.0.0.1 -p "$APP_PORT" > "$WORK/server.log" 2>&1 & pids+=($!)
 for _ in $(seq 1 60); do curl -fs -o /dev/null "http://127.0.0.1:$APP_PORT/" && break; sleep 0.5; done
 curl -fsS -o /dev/null "http://127.0.0.1:$APP_PORT/" || { cat "$WORK/server.log" >&2; echo "the app did not start" >&2; exit 1; }
 
 echo "==> Next.js $NEXT: smoke test"
 npx playwright install chromium > /dev/null
-APP_URL="http://127.0.0.1:$APP_PORT" npx playwright test --config "$SMOKE_CONFIG" || { tail -40 "$WORK/server.log" >&2; exit 1; }
+# The browser opens the app on localhost: Next.js names a loopback address `localhost` in the URL the middleware sees,
+# so a page on http://127.0.0.1 would be another site to the session.
+APP_URL="http://localhost:$APP_PORT" npx playwright test --config "$SMOKE_CONFIG" || { tail -40 "$WORK/server.log" >&2; exit 1; }
 if grep -q '\[bridge-auth-core\] Loaded' "$WORK/server.log"; then cat "$WORK/server.log" >&2; echo "the server loaded two copies of auth-core" >&2; exit 1; fi
 echo "==> Next.js $NEXT: the app from the packed package OK"

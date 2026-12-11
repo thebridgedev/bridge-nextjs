@@ -20,18 +20,20 @@ npm install @nebulr-group/bridge-nextjs@alpha
 # .env.local
 NEXT_PUBLIC_BRIDGE_ISSUER=https://…/identity-access/apps/<your app id>   # the issuer, from your app's settings in Bridge
 BRIDGE_APP_KEY=…                                                          # the app key: server only, never NEXT_PUBLIC_
+BRIDGE_SESSION_SECRET=…                                                   # seals the sign-in cookies: 32+ characters (openssl rand -base64 32)
 ```
 
 ```tsx
 // app/layout.tsx
 import '@nebulr-group/bridge-nextjs/styles';
 import { BridgeBootstrap } from '@nebulr-group/bridge-nextjs';
+import { rules } from './rules'; // export const rules = [{ match: '/', public: true }]: one array for the page and the proxy
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <BridgeBootstrap issuer={process.env.NEXT_PUBLIC_BRIDGE_ISSUER!} rules={[{ match: '/', public: true }]}>
+        <BridgeBootstrap issuer={process.env.NEXT_PUBLIC_BRIDGE_ISSUER!} rules={rules}>
           {children}
         </BridgeBootstrap>
       </body>
@@ -49,7 +51,17 @@ export default function Auth() {
 ```
 
 ```ts
-// instrumentation.ts: the server refuses to start without BRIDGE_APP_KEY (never at `next build`)
+// proxy.ts (Next.js 16; on 15, middleware.ts with `export const middleware`): the sign-in session, and every page
+// decided before it renders
+import { bridgeMiddleware } from '@nebulr-group/bridge-nextjs/server';
+import { rules } from './rules';
+
+export const proxy = bridgeMiddleware({ rules });
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };
+```
+
+```ts
+// instrumentation.ts: the server refuses to start without BRIDGE_APP_KEY or BRIDGE_SESSION_SECRET (never at `next build`)
 export { register } from '@nebulr-group/bridge-nextjs/server';
 ```
 
@@ -60,9 +72,24 @@ import { withBridge } from '@nebulr-group/bridge-nextjs/server';
 export const GET = withBridge(async (request, { actor }) => Response.json(await reportsFor(actor)), { featureFlag: 'reports' });
 ```
 
-`<BridgeBootstrap>` takes bridge-react's settings as props (`issuer`, `rules` with `match`, `public`, `featureFlag`, `redirectTo`, `defaultAccess`, `auth`, `billing`, `flags`, `hosted`, …) and is wired to the App Router: every page no rule marks `public` needs a signed-in person, and a signed-out visitor is sent to `/auth/sign-in`. On the server it draws a public page and nothing of a protected one. The person's token stays in the browser, so the server cannot know who is visiting a page: **a server component's own output travels to every visitor** in the page's React Server Components payload, even on a protected page. Keep anything secret out of server components; a protected page's data comes from your route handlers (call them with `bridgeFetch`), where `bridge.require` checks the caller.
+`<BridgeBootstrap>` takes bridge-react's settings as props (`issuer`, `rules` with `match`, `public`, `featureFlag`, `redirectTo`, `defaultAccess`, `auth`, `billing`, `flags`, `hosted`, …) and is wired to the App Router: every page no rule marks `public` needs a signed-in person.
 
-In your app's settings in Bridge, add your app's address as a browser address and `https://<your app>/auth` as its email-links address. See the [Quickstart](https://github.com/thebridgedev/bridge-nextjs/blob/v1/learning/quickstart/quickstart.md).
+**The sign-in session lives on the server.** The proxy keeps it in two HttpOnly cookies sealed with `BRIDGE_SESSION_SECRET` (the refresh token never reaches the page), renews it, and decides every page load by the same rules before anything renders: a signed-out visitor on a protected page is sent to `/auth/sign-in`, and a client-side navigation's data request is refused before the page renders, so neither the HTML nor the RSC payload of a protected page ever reaches them. A page that renders is for the signed-in person, and a server component reads who that is:
+
+```tsx
+// app/account/page.tsx
+import { bridge } from '@nebulr-group/bridge-nextjs/server';
+import { headers } from 'next/headers';
+
+export default async function Account() {
+  const actor = await bridge.require({ headers: await headers() }, { public: true });
+  return <h1>Signed in as {actor?.email}</h1>;
+}
+```
+
+The page itself takes 5-minute access tokens from the server (`<base>/token`). People sign in with your own forms by default, or on Bridge's hosted page when your app's "Where users sign in" setting says so. The proxy's matcher must cover your pages and route handlers: a route the proxy did not see refuses a request with the session's cookies (`misconfigured`), rather than treating it as signed out. `serverSession={false}` on `<BridgeBootstrap>` with `session: false` on the proxy and `register()` keeps the session in the browser, as before 1.0.0-alpha.1.
+
+In your app's settings in Bridge, add your app's address as a browser address, `https://<your app>/auth/session/callback` as a sign-in return, and `https://<your app>/auth` as its email-links address. See the [Quickstart](https://github.com/thebridgedev/bridge-nextjs/blob/v1/learning/quickstart/quickstart.md).
 
 ## In your components
 
@@ -86,14 +113,14 @@ Every bridge-react name is here, the same: components, hooks, stores, `logout`, 
 |---|---|
 | `bridge.require(request, { accept, featureFlag, public })` | The caller (a person, or a key), or a `BridgeRefusal` to answer with `refusal.response()`. `accept`: `jwt`, `api_token` or `any` (default). |
 | `withBridge(handler, options)` | A route handler that runs `bridge.require` first and answers refusals; the caller is `context.actor`. |
-| `bridgeMiddleware({ rules, defaultAccess })` | For `middleware.ts` (Next.js 15) or `proxy.ts` (16), on your API's paths (`config.matcher`): answers refusals, returns `undefined` to go on. |
+| `bridgeMiddleware({ rules, defaultAccess, session })` | For `middleware.ts` (Next.js 15) or `proxy.ts` (16), on your pages and route handlers: the sign-in session's routes (at `session.base`, default `/auth/session`), the session renewed and passed on as the request's bearer, pages sent to sign-in or a rule's `redirectTo` before they render, API refusals answered. `session: false` turns the session off (then only API refusals, `undefined` to go on). |
 | `bridge.flags.forRequest(request)`, `forVisitor()`, `forWorkspace(id)` | Flag results for a caller, a visitor, or a workspace (a job). |
 | `bridge.quota(metric, { workspace })`, `bridge.count(actor, metric)` | A plan limit, and "count this". |
 | `bridge.management` | Bridge's management API with the app key: workspaces, members, flags, plans, users. |
 | `verifyWebhook({ body, headers, secrets })` | A webhook's signature, checked (resolves with the event). |
-| `register()` | For `instrumentation.ts`: makes the server's Bridge as the server starts, and stops a server without its app key. |
+| `register()` | For `instrumentation.ts`: makes the server's Bridge as the server starts, and stops a server without its app key or session secret. |
 
-The server reads `BRIDGE_ISSUER` (else `NEXT_PUBLIC_BRIDGE_ISSUER`) and `BRIDGE_APP_KEY` when it starts; Next.js never writes them into the build. A key reaches a route only through a `featureFlag` (or `public: true`). Tokens are checked against the app's revocation list, so an ended session is refused within seconds; while Bridge cannot be checked the answer is 503, never yes. The answers are the backend credentials reference's, the same as bridge-nestjs and bridge-express give.
+The server reads `BRIDGE_ISSUER` (else `NEXT_PUBLIC_BRIDGE_ISSUER`), `BRIDGE_APP_KEY` and `BRIDGE_SESSION_SECRET` (comma-separated, newest first, to rotate; or `session: { secret }`) when it starts; Next.js never writes them into the build. A key reaches a route only through a `featureFlag` (or `public: true`). Tokens are checked against the app's revocation list, so an ended session is refused within seconds; while Bridge cannot be checked the answer is 503, never yes. The answers are the backend credentials reference's, the same as bridge-nestjs and bridge-express give.
 
 All the guides: [the learning docs](https://github.com/thebridgedev/bridge-nextjs/tree/v1/learning).
 
@@ -104,8 +131,9 @@ The 1.0 line ships from the release branch: v1 (the 0.x line stays on `main` and
 ## Working on this repository
 
 ```sh
-bash scripts/install-package.sh   # the package's dependencies (BRIDGE_REACT=<tgz> while bridge-react 1.0 is not on npm)
-npm test                          # type check and unit tests: the 31 backend credentials rows on Node and the edge runtime, and more
+bash scripts/install-package.sh   # the package's dependencies
+npm test                          # type check and unit tests: the 31 backend credentials rows and the 29 server session rows, on Node and the edge runtime
+(cd e2e && npx playwright test)   # the session in Chromium: the demo (scripts/build-demo.sh) against e2e/harness/session-bridge.ts
 npm run build                     # the package into bridge-nextjs/dist
 bash scripts/test-next.sh 15      # type check, unit tests and build on Next.js 15 (16 is the dev default)
 bash scripts/consumer-app.sh 16   # a create-next-app style app from the packed package, started and smoke-tested in Chromium
