@@ -26,7 +26,8 @@
  * The server sign-in session is on (`serverSession`, default `true`: the routes at `/auth/session`, or the path the
  * server's `session.base` names): `bridgeMiddleware` decides each page by the same rules before it renders, so a
  * protected page renders on the server with the person's data, and the page takes only 5-minute access tokens from the
- * server. Signing in happens on Bridge's hosted page. `serverSession={false}` keeps the session in the browser, for an
+ * server. People sign in with the app's own forms, or on Bridge's hosted page when the app's "Where users sign in"
+ * setting says so. `serverSession={false}` keeps the session in the browser, for an
  * app whose middleware runs with `session: false`: then the server renders a page open to everyone and nothing of any
  * other page.
  */

@@ -29,16 +29,30 @@ test.describe('@TBP-1190 the Next.js app from the packed package', () => {
     expect(errors).toEqual([]);
   });
 
-  // A protected page is not drawn on the server, but a server component's own content still travels in the page's
-  // React Server Components payload: the README says to keep anything secret out of server components.
-  test('a protected page sends a signed-out visitor to sign-in, and is never drawn for them', async ({ page }) => {
-    const html = (await (await page.request.get('/account')).text()).replace(/<script[\s\S]*?<\/script>/g, '');
-    expect(html).not.toContain('data-testid="account"');
+  // The server sign-in session: the middleware / proxy sends a signed-out visitor from a protected page to sign-in
+  // before the page renders, so neither its HTML nor its RSC payload reaches them.
+  test('a protected page sends a signed-out visitor to sign-in on the server, before it renders', async ({ page }) => {
+    const answer = await page.request.get('/account', { maxRedirects: 0, headers: { accept: 'text/html' } });
+    expect(answer.status()).toBe(307);
+    const to = new URL(answer.headers()['location'] ?? '', 'http://app');
+    expect(`${to.pathname}${to.search}`).toBe('/auth/sign-in?redirectUri=%2Faccount');
+    expect(await answer.text()).not.toContain('data-testid="account"');
     const errors = await open(page, '/account');
-    await expect(page).toHaveURL(/\/auth\/sign-in/);
+    await expect(page).toHaveURL(/\/auth\/sign-in\?redirectUri=%2Faccount/);
     await expect(page.getByTestId('account')).toHaveCount(0);
     await expect(page.locator('input[type="email"]')).toBeVisible();
     expect(errors).toEqual([]);
+  });
+
+  test('one view of the sign-in page starts one sign-in on the server', async ({ page }) => {
+    const starts: number[] = [];
+    page.on('response', (response) => {
+      if (new URL(response.url()).pathname === '/auth/session/start') starts.push(response.status());
+    });
+    await open(page, '/auth/sign-in');
+    await expect(page.locator('input[type="email"]')).toBeVisible();
+    await expect.poll(() => starts.length).toBe(1);
+    expect(starts).toEqual([200]);
   });
 
   test('a public page shows at once, rendered on the server', async ({ page }) => {
@@ -87,7 +101,7 @@ test.describe('@TBP-1190 the Next.js app from the packed package', () => {
     expect([401, 503]).toContain(node.status());
     expect(edge.status()).toBe(node.status());
     expect(await edge.json()).toEqual(await node.json());
-    // The middleware (15) or proxy (16): refuses a path no rule opens, lets an open one through.
+    // The middleware (15) or proxy (16): refuses a path no rule opens (a call, never a redirect), lets an open one through.
     const refused = await request.get('/api/mw/secret');
     expect(refused.status()).toBe(401);
     expect(await refused.json()).toEqual(answers['/api/node/me']!.body);

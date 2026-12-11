@@ -1,0 +1,12 @@
+{
+  "name": "bridge-nextjs-e2e",
+  "private": true,
+  "description": "The server sign-in session in Chromium: the demo, built from the packed package, against a local session Bridge (harness/session-bridge.ts).",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@nebulr-group/bridge-auth-core": "1.0.0-alpha.37",
+    "@playwright/test": "^1.61.0"
+  }
+}

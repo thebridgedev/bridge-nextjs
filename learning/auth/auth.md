@@ -4,13 +4,22 @@
 
 `<BridgeBootstrap>` in the root layout guards every page with its `rules`: `match` (a path, `*` one segment, `**` any number), `public: true`, `featureFlag`, `redirectTo`. A page no rule opens needs a signed-in person; a signed-out visitor goes to `/auth/sign-in` and comes back after.
 
-The person's token stays in the browser, so the server cannot tell who is visiting a page. On the server `<BridgeBootstrap>` draws a public page in full and nothing of a protected one, and a protected page shows in the browser once the rules allow it. But a server component's own output still travels to every visitor in the page's React Server Components payload, protected page or not: keep anything secret out of server components, and load a protected page's data from a route handler with `bridgeFetch`, where `bridge.require` checks the caller.
+The sign-in session lives on the server: `bridgeMiddleware` in `proxy.ts` (or `middleware.ts`) keeps it in two HttpOnly cookies sealed with `BRIDGE_SESSION_SECRET` and decides every page load by the same `rules` before anything renders. A signed-out visitor on a protected page gets a redirect to `/auth/sign-in?redirectUri=<the page>`. A client-side navigation's data request (Next.js removes its `rsc` header before the proxy runs) is decided as a route: refused with no payload, and the router then loads the page, which gets the redirect. Neither a protected page's HTML nor its RSC payload ever reaches them. A page whose flag is off goes to its rule's `redirectTo`. A page that renders is for the signed-in person; a server component reads who that is:
+
+```tsx
+import { bridge } from '@nebulr-group/bridge-nextjs/server';
+import { headers } from 'next/headers';
+
+const actor = await bridge.require({ headers: await headers() }, { public: true });
+```
+
+The page itself gets 5-minute access tokens from the server; the refresh token never reaches it. Signing out ends the session at Bridge and clears the cookies; a session ended elsewhere (sign out everywhere, a member removed) is refused within seconds.
 
 `<BridgeAuthRoutes>` at `app/auth/[[...path]]/page.tsx` draws sign-in, sign-up, email links, forgot and set password, invites, workspaces, profile, security and team.
 
 ## Hosted sign-in
 
-`<BridgeBootstrap hosted={{}}>` sends `/auth/sign-in` to the sign-in page Bridge hosts for your app (its address comes from your issuer), and `/auth/callback` finishes the sign-in. Register `https://<your app>/auth/callback` as a sign-in return in your app's settings.
+People sign in with your own forms (`<BridgeAuthRoutes>`) by default. When your app's "Where users sign in" setting says Bridge's hosted page, or with `<BridgeBootstrap hosted={{}}>`, `/auth/sign-in` sends them to the page Bridge hosts for your app (its address comes from your issuer). Either way the server finishes the sign-in at `/auth/session/callback`: register `https://<your app>/auth/session/callback` as a sign-in return in your app's settings.
 
 ## Route handlers
 
@@ -37,18 +46,17 @@ export async function POST(request: Request) {
 ## Middleware or proxy
 
 ```ts
-// middleware.ts (Next.js 15); on 16, proxy.ts with `export function proxy`
+// proxy.ts (Next.js 16); on 15, middleware.ts with `export const middleware`
 import { bridgeMiddleware } from '@nebulr-group/bridge-nextjs/server';
+import { rules } from './rules'; // the same array as <BridgeBootstrap rules>
 
-const check = bridgeMiddleware({ rules: [{ match: '/api/health', public: true }, { match: '/api/reports/**', featureFlag: 'reports' }] });
+export const proxy = bridgeMiddleware({ rules: [...rules, { match: '/api/reports/**', featureFlag: 'reports' }] });
 
-export function middleware(request: Request) {
-  return check(request);
-}
-
-export const config = { matcher: ['/api/:path*'] };
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };
 ```
 
-Give it your API's paths only: a page load carries no credential. A rule for `GET` covers `HEAD` too.
+The matcher covers your pages, your route handlers and the session's routes (`/auth/session/*`). A page load (a `GET` that asks for HTML) is decided as a page: a redirect, never a 401. Anything else is decided as a route, with the rules' server matching (a rule for `GET` covers `HEAD` too). The proxy passes the session's token on to the page or route as its `Authorization` header, with its own mark. A route handler, server component or server action that gets the session's cookies without that mark (a path the matcher left out) refuses with 500 `misconfigured`, never answering as if nobody were signed in.
+
+`session: { secret, base, origin }` changes the session's settings (the default secret is `BRIDGE_SESSION_SECRET`, comma-separated, newest first; `base` is `/auth/session`). `session: false` turns it off: then the proxy only answers API refusals, and `<BridgeBootstrap serverSession={false}>` keeps the session in the browser.
 
 See also: [Refusals](../error-handling/error-handling.md).

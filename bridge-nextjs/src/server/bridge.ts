@@ -6,7 +6,7 @@ import { BRIDGE_DEFAULTS, type BridgeMiddlewareOptions, type BridgeSetup, type F
 import { bridgeStateOf, header, setBridgeState, type RequestLike } from './request.js';
 import { requireCaller, type Accept, type Log } from './require-caller.js';
 import { compileRules, findRule } from './rules.js';
-import { bringsCredential, clientAddress, decidePage, hasSessionCookie, isPageLoad, MIDDLEWARE_MARK, NOT_MIDDLEWARE, withCookieLines } from './session.js';
+import { absoluteLocation, bringsCredential, clientAddress, decidePage, hasSessionCookie, isPageLoad, MIDDLEWARE_MARK, NOT_MIDDLEWARE, withCookieLines } from './session.js';
 import { createBridgeServer, processEnv, serverOptionsOf } from './server.js';
 
 type Hints = Readonly<Record<string, Hint>>;
@@ -254,7 +254,7 @@ export function bridgeMiddlewareOn(bridge: Bridge, useSession: (session: ServerS
       const server = bridge.server;
       // The session routes: start, callback, token, workspace, sign-out.
       const answered = await server.session.handle(request, { address: clientAddress(request) });
-      if (answered !== null) return answered;
+      if (answered !== null) return absoluteLocation(answered, request.url);
 
       const page = isPageLoad(request);
       let resolved: ResolvedSession | null;

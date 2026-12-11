@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the package's dependencies for development and tests (no lockfile, as the other 1.0 packages).
 #
-# While @nebulr-group/bridge-react 1.0.0-alpha.0 is not on npm, give its packed tarball (never written into
+# While the bridge-react this package pins is not on npm yet, give its packed tarball (never written into
 # package.json, which keeps the plain version range):
 #   BRIDGE_REACT=/path/to/nebulr-group-bridge-react-1.0.0-alpha.0.tgz bash scripts/install-package.sh
 #   (default: vendor/nebulr-group-bridge-react-1.0.0-alpha.0.tgz when it is there)

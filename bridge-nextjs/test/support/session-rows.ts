@@ -496,6 +496,15 @@ export function sessionRows(runtime: string): void {
       expect((await route(app, 'page', requestTo('/', null))).status).toBe(200);
     });
 
+    it("the callback's redirect has an absolute Location, as Next.js needs from a middleware", async () => {
+      const standIn = await sessionStandIn();
+      const app = appFor(standIn);
+      const jar = new Jar();
+      const returned = await signIn(standIn, app, jar);
+      expect(returned.status).toBe(302);
+      expect(returned.headers.get('location')).toBe(`${APP_ORIGIN}/dashboard`);
+    });
+
     it('the cookies on localhost: plain names, no Secure, the callback at the base the app gives', async () => {
       const standIn = await sessionStandIn();
       const app = appFor(standIn);

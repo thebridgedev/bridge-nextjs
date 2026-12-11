@@ -33,9 +33,11 @@ export const NOT_MIDDLEWARE =
   "16 `proxy.ts`). Add the path to its `config.matcher` (every page, route handler and the session routes).";
 
 /**
- * Whether a request loads a page: a `GET` or `HEAD` that asks for HTML, or the App Router's request for a page's data
- * on a client-side navigation or prefetch (the `RSC` header). Anything else (an API call, a server action, an asset) is
- * not.
+ * Whether a request loads a page: a `GET` or `HEAD` that asks for HTML, or one with the App Router's `RSC` or prefetch
+ * header. Next.js 15 and 16 remove those headers (and `_rsc`) before the middleware or proxy runs, so a client-side
+ * navigation's data request reaches it as a plain `GET` and is decided as a route: refused with no payload, after which
+ * the router loads the page as a document, which is redirected. Anything else (an API call, a server action, an asset)
+ * is not a page load.
  */
 export function isPageLoad(request: RequestLike): boolean {
   const method = (request.method ?? 'GET').toUpperCase();
@@ -134,6 +136,24 @@ export function withCookieLines(response: Response, lines: readonly string[]): R
   } catch {
     const copy = new Response(response.body, response);
     for (const line of lines) copy.headers.append('set-cookie', line);
+    return copy;
+  }
+}
+
+/**
+ * A redirect with an absolute `Location`: Next.js reads a middleware's `Location` as an absolute address (a relative one,
+ * such as the callback's `/dashboard`, fails there with `Invalid URL`). Made absolute against the request's address.
+ */
+export function absoluteLocation(response: Response, base: string): Response {
+  const location = response.headers.get('location');
+  if (location === null || /^[a-z][a-z0-9+.-]*:/i.test(location)) return response;
+  const absolute = new URL(location, base).toString();
+  try {
+    response.headers.set('location', absolute);
+    return response;
+  } catch {
+    const copy = new Response(response.body, response);
+    copy.headers.set('location', absolute);
     return copy;
   }
 }

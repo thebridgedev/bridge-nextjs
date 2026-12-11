@@ -5,7 +5,7 @@
 #   scripts/test-next.sh 15     the oldest supported major
 #   scripts/test-next.sh 16     the newest (the repo's own)
 #
-# BRIDGE_REACT=<tgz> as in scripts/install-package.sh, while bridge-react 1.0.0-alpha.0 is not on npm.
+# BRIDGE_REACT=<tgz> as in scripts/install-package.sh, while that bridge-react is not on npm yet.
 set -euo pipefail
 NEXT="${1:?usage: scripts/test-next.sh <15|16>}"
 case "$NEXT" in 15|16) ;; *) echo "Next.js $NEXT is not a supported major (15 or 16)" >&2; exit 2 ;; esac
