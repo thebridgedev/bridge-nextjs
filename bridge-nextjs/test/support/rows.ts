@@ -51,4 +51,10 @@ export function backendCredentialRows(runtime: string): void {
   describe(`backend credentials reference (TBP-412), ${runtime}: bridgeMiddleware and its rules`, () => {
     it.each(rows)('%s', async (_line, row) => meets(await call(middlewareApp(bridgeFor(row)).app, row), row));
   });
+
+  // The server sign-in session is on by default: a request that brings its own credential (or none, and no session
+  // cookie) is answered exactly as before (server session design 9.1). The session rows are in session.spec.ts.
+  describe(`backend credentials reference (TBP-412), ${runtime}: bridgeMiddleware in session mode`, () => {
+    it.each(rows)('%s', async (_line, row) => meets(await call(middlewareApp(bridgeFor(row), { session: { secret: 'a-session-secret-for-tests-only-0123456789' } }).app, row), row));
+  });
 }

@@ -34,7 +34,7 @@ describe('Bridge-Client from a Next.js page', () => {
     const root = createRoot(host);
     await act(async () => {
       root.render(
-        <BridgeBootstrap issuer={fake.issuer} rules={[{ match: '/', public: true }]} live={false}>
+        <BridgeBootstrap issuer={fake.issuer} rules={[{ match: '/', public: true }]} live={false} serverSession={false}>
           <p>home</p>
         </BridgeBootstrap>,
       );

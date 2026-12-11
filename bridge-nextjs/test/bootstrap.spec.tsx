@@ -33,20 +33,30 @@ describe('<BridgeBootstrap> rendered on the server (App Router)', () => {
     expect(html).toContain('<h1>Pricing</h1>');
   });
 
-  it('renders nothing of a protected page: it waits for the browser, which sends a signed-out visitor to sign-in', () => {
+  it('in server session mode (the default) renders a protected page: bridgeMiddleware decided it by the same rules first', () => {
     pathname = '/account';
     const html = renderToString(
       <BridgeBootstrap issuer={ISSUER} rules={[{ match: '/', public: true }]}>
+        <h1>Account page</h1>
+      </BridgeBootstrap>,
+    );
+    expect(html).toContain('<h1>Account page</h1>');
+  });
+
+  it('with serverSession={false} renders nothing of a protected page: it waits for the browser, which sends a signed-out visitor to sign-in', () => {
+    pathname = '/account';
+    const html = renderToString(
+      <BridgeBootstrap issuer={ISSUER} rules={[{ match: '/', public: true }]} serverSession={false}>
         <h1>Secret account page</h1>
       </BridgeBootstrap>,
     );
     expect(html).not.toContain('Secret account page');
   });
 
-  it('a page a rule gates on a flag renders nothing on the server either', () => {
+  it('with serverSession={false} a page a rule gates on a flag renders nothing on the server either', () => {
     pathname = '/reports';
     const html = renderToString(
-      <BridgeBootstrap issuer={ISSUER} rules={[{ match: '/reports', featureFlag: 'reports' }]}>
+      <BridgeBootstrap issuer={ISSUER} rules={[{ match: '/reports', featureFlag: 'reports' }]} serverSession={false}>
         <h1>Reports</h1>
       </BridgeBootstrap>,
     );

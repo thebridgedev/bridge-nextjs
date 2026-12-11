@@ -47,8 +47,8 @@
     "react-dom": "^19.0.0"
   },
   "dependencies": {
-    "@nebulr-group/bridge-auth-core": "1.0.0-alpha.35",
-    "@nebulr-group/bridge-react": "1.0.0-alpha.0"
+    "@nebulr-group/bridge-auth-core": "1.0.0-alpha.37",
+    "@nebulr-group/bridge-react": "1.0.0-alpha.3"
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
