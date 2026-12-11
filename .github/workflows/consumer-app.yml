@@ -1,0 +1,54 @@
+# The app from the packed package (TBP-741): packs the package, installs the tarball into a small Next.js app on one
+# framework version, builds it, checks it refuses to start without the app key, starts it and runs a short browser smoke
+# test against it. bridge-react's reusable workflow, with this repo's script, fixture app and smoke test.
+name: App from the packed package
+
+on:
+  workflow_call:
+    inputs:
+      framework-version:
+        description: "The framework major to build the app on (bridge-nextjs: Next.js 15 or 16)"
+        required: true
+        type: string
+      script:
+        description: "Packs, installs, builds, starts and smoke-tests; takes the framework major as its argument"
+        required: false
+        default: scripts/consumer-app.sh
+        type: string
+      fixture:
+        description: "The app the packed package is installed into"
+        required: false
+        default: .github/fixtures/next-app
+        type: string
+      smoke-config:
+        description: "The smoke test's Playwright config (default <fixture>/smoke/playwright.config.ts)"
+        required: false
+        default: ''
+        type: string
+      node-version:
+        required: false
+        default: '22'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: App on ${{ inputs.framework-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+      - name: The browser's system libraries
+        run: npx -y playwright@1 install-deps chromium
+      - name: Pack, install, build, start and smoke-test
+        env:
+          FIXTURE: ${{ inputs.fixture }}
+          SMOKE_CONFIG: ${{ inputs.smoke-config }}
+        run: |
+          [ -n "$SMOKE_CONFIG" ] || unset SMOKE_CONFIG
+          bash "${{ inputs.script }}" "${{ inputs.framework-version }}"

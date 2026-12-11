@@ -84,3 +84,17 @@ describe('names (naming table, TBP-840)', () => {
     expect([...Object.keys(server), ...Object.keys(client)].filter((name) => /tenant/i.test(name))).toEqual([]);
   });
 });
+
+describe('the server entry by runtime (package.json exports)', () => {
+  const pkg = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8')) as { exports: Record<string, Record<string, string>> };
+  const server = pkg.exports['./server']!;
+
+  it('the edge (Next.js resolves edge-light, and also browser, for edge code) and Node get the server; only a browser build gets the refusal', () => {
+    const order = Object.keys(server);
+    for (const runtime of ['edge-light', 'workerd', 'worker', 'node']) {
+      expect(server[runtime], runtime).toBe('./dist/server/index.js');
+      expect(order.indexOf(runtime), runtime).toBeLessThan(order.indexOf('browser'));
+    }
+    expect(server['browser']).toBe('./dist/server/browser.js');
+  });
+});

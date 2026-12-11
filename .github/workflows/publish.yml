@@ -1,4 +1,4 @@
-name: Reusable – Build and Publish
+name: Reusable – Build, Test and Publish
 
 on:
   workflow_call:
@@ -17,35 +17,20 @@ on:
         required: false
         default: 'https://registry.npmjs.org'
         type: string
-      setup-bun:
-        description: Install and configure Bun
-        required: false
-        default: true
-        type: boolean
-      bun-version:
-        description: Bun version to install when setup-bun is true
-        required: false
-        default: 'latest'
-        type: string
-      setup-pnpm:
-        description: Install and configure pnpm
-        required: false
-        default: false
-        type: boolean
-      pnpm-version:
-        description: pnpm version to install when setup-pnpm is true
-        required: false
-        default: 'latest'
-        type: string
       install-command:
         description: Command used to install dependencies
         required: false
-        default: 'bun install'
+        default: 'npm install'
         type: string
       build-command:
         description: Command used to build the package
         required: false
-        default: 'bun run build'
+        default: 'npm run build'
+        type: string
+      test-command:
+        description: Command used to run unit tests
+        required: false
+        default: 'npm test'
         type: string
       package-name:
         description: Optional npm package name (falls back to package.json name if omitted)
@@ -63,18 +48,23 @@ jobs:
       - name: ⬇️ Checkout code
         uses: actions/checkout@v4
 
-      - name: 🔧 Setup and Build
-        uses: ./.github/actions/setup-and-build
+      - name: 🟢 Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          working-directory: ${{ inputs.working-directory }}
           node-version: ${{ inputs.node-version }}
           registry-url: ${{ inputs.registry-url }}
-          setup-bun: ${{ inputs.setup-bun }}
-          bun-version: ${{ inputs.bun-version }}
-          setup-pnpm: ${{ inputs.setup-pnpm }}
-          pnpm-version: ${{ inputs.pnpm-version }}
-          install-command: ${{ inputs.install-command }}
-          build-command: ${{ inputs.build-command }}
+
+      - name: 📦 Install dependencies
+        working-directory: ${{ inputs.working-directory }}
+        run: ${{ inputs.install-command }}
+
+      - name: 🏗️ Build package
+        working-directory: ${{ inputs.working-directory }}
+        run: ${{ inputs.build-command }}
+
+      - name: 🧪 Run unit tests
+        working-directory: ${{ inputs.working-directory }}
+        run: ${{ inputs.test-command }}
 
   publish:
     needs: build
@@ -84,18 +74,17 @@ jobs:
       - name: ⬇️ Checkout code
         uses: actions/checkout@v4
 
-      - name: 🔧 Setup and Build (frozen)
-        uses: ./.github/actions/setup-and-build
+      - name: 🟢 Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          working-directory: ${{ inputs.working-directory }}
           node-version: ${{ inputs.node-version }}
           registry-url: ${{ inputs.registry-url }}
-          setup-bun: ${{ inputs.setup-bun }}
-          bun-version: ${{ inputs.bun-version }}
-          setup-pnpm: ${{ inputs.setup-pnpm }}
-          pnpm-version: ${{ inputs.pnpm-version }}
-          install-command: ${{ inputs.install-command }}
-          build-command: ${{ inputs.build-command }}
+
+      - name: 📦 Install and build
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          ${{ inputs.install-command }}
+          ${{ inputs.build-command }}
 
       - name: 🛑 Pre-publish validation
         env:
@@ -134,9 +123,16 @@ jobs:
             fi
           fi
 
-          echo "Detected package dist-tag: $DIST_TAG"
+          echo "Detected dist-tag: $DIST_TAG"
           echo "DIST_TAG=$DIST_TAG" >> "$GITHUB_ENV"
 
+      # Authentication is npm Trusted Publishing (OIDC), not a token. npm claims
+      # the identity of this workflow from the `id-token: write` credential, so
+      # NODE_AUTH_TOKEN must be *empty*: actions/setup-node writes an .npmrc with
+      # an `${NODE_AUTH_TOKEN}` placeholder, and leaving a stale or invalid value
+      # in it makes npm attempt token auth and fail. A failed-auth PUT to a scoped
+      # package returns 404, not 401 — which is exactly how this repo's
+      # v0.1.0-beta.1 publish failed.
       - name: 🚀 Publish package
         env:
           NODE_AUTH_TOKEN: ""

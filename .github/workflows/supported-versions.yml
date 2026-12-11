@@ -1,0 +1,41 @@
+# Supported versions (TBP-825): bridge-nextjs supports Next.js 15 and 16 (React 19), and proves it on both before every
+# publish and on every pull request: the type check, the unit tests (the 31 backend credentials rows on Node and in the
+# edge runtime) and the build on each (scripts/test-next.sh), and a create-next-app style app built from the packed
+# package, refused a start without its app key, then started and smoke-tested in Chromium on each (TBP-741,
+# consumer-app.yml). publish-pipeline.yml needs this workflow, so a failure on either version blocks the publish.
+name: Supported versions
+
+on:
+  pull_request:
+    branches: [main, v1]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  next:
+    name: Next.js ${{ matrix.next }} (check, unit tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        next: ['15', '16']
+        node: ['20.19.0', '24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: bash scripts/test-next.sh ${{ matrix.next }}
+
+  app:
+    name: App from the packed package
+    strategy:
+      fail-fast: false
+      matrix:
+        next: ['15', '16']
+    uses: ./.github/workflows/consumer-app.yml
+    with:
+      framework-version: ${{ matrix.next }}

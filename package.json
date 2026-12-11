@@ -12,7 +12,7 @@
     "consumer-app": "bash scripts/consumer-app.sh",
     "check:docs-links": "node scripts/check-docs-links.mjs",
     "dev": "npm run dev --prefix demo",
-    "build:demo": "npm run build --prefix demo"
+    "build:demo": "bash scripts/build-demo.sh"
   },
   "devDependencies": {}
 }
