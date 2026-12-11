@@ -4,7 +4,9 @@ The 1.0 line (on `@nebulr-group/bridge-auth-core` 1.0), released from the `v1` b
 
 ## [Unreleased]
 
-**Caught up with:** `@nebulr-group/bridge-react` **1.0.0-alpha.4**, on `@nebulr-group/bridge-auth-core` **1.0.0-alpha.37** (the exact version this package and bridge-react depend on, so one copy installs). The server sign-in session (TBP-1190, server session design 8, 9.2 and 14).
+## [1.0.0-alpha.1] - 2026-12-11
+
+**Caught up with:** `@nebulr-group/bridge-react` **1.0.0-alpha.5**, on `@nebulr-group/bridge-auth-core` **1.0.0-alpha.37** (the exact version this package and bridge-react depend on, so one copy installs). The server sign-in session (TBP-1190, server session design 8, 9.2 and 14).
 
 ### Added
 
@@ -13,12 +15,12 @@ The 1.0 line (on `@nebulr-group/bridge-auth-core` 1.0), released from the `v1` b
 - **`BRIDGE_SESSION_SECRET`** (32 characters or more; comma-separated, newest first, to rotate), or `session: { secret }` on `register()` and `bridgeMiddleware()`. The server refuses to start without it (never at `next build`), as it does without the app key.
 - **A route without the proxy refuses.** A route handler, server component, server action or flag read that gets the session's cookies but no mark from the proxy (a path its matcher left out) refuses with 500 `misconfigured` (auth-core's conformance row `render-without-mark`), never answering as if nobody were signed in.
 - **`<BridgeBootstrap serverSession>`**, default `true`: the page takes 5-minute access tokens from the server (`<base>/token`); the refresh token never reaches it. People sign in with the app's own forms, or on Bridge's hosted page when the app's "Where users sign in" setting says so.
-- Tests: auth-core's 29 server session conformance rows, copied unchanged, plus Next.js page rows, through the middleware on Node and in the edge runtime; the 31 backend credentials rows also through the middleware in session mode; the session in Chromium against a local session Bridge (`e2e/`).
+- Tests: auth-core's 29 server session conformance rows, copied unchanged, plus Next.js page rows, through the middleware on Node and in the edge runtime; the 31 backend credentials rows also through the middleware in session mode; the session in Chromium against a local session Bridge (`e2e/`). `scripts/stage-session.sh` runs the session against Bridge's stage, embedded then hosted (not in CI).
 
 ### Changed
 
 - **Breaking (alpha):** the session moves to the server by default. An app upgrading from 1.0.0-alpha.0 sets `BRIDGE_SESSION_SECRET`, widens its middleware matcher to its pages, and registers `https://<app>/auth/session/callback` as a sign-in return; or keeps the browser session with `session: false` on `register()` and `bridgeMiddleware()` and `serverSession={false}` on `<BridgeBootstrap>`.
-- `@nebulr-group/bridge-auth-core` 1.0.0-alpha.37, `@nebulr-group/bridge-react` 1.0.0-alpha.4 (exact; alpha.4 renders the sign-in pages on the server for the page's address).
+- `@nebulr-group/bridge-auth-core` 1.0.0-alpha.37, `@nebulr-group/bridge-react` 1.0.0-alpha.5 (exact; alpha.4 and alpha.5 render the sign-in pages on the server for the page's address and settings, so they hydrate without a mismatch).
 - The README no longer warns that a server component's output reaches every visitor in the RSC payload: with the session on the server, a protected page renders only for the signed-in person.
 
 ## [1.0.0-alpha.0] - 2026-12-11
