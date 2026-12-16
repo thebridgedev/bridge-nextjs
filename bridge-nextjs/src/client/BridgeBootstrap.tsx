@@ -61,7 +61,23 @@ function QueryFollower({ onChange }: { onChange: (search: string) => void }) {
 /** What this package says it is in `Bridge-Client`: before bridge-react, which names itself, then auth-core (TBP-1257). */
 const PACKAGE = { name: 'bridge-nextjs', version: VERSION } as const;
 
-export function BridgeBootstrap({ children, packages, serverSession = true, ...props }: BridgeBootstrapProps) {
+/**
+ * `<BridgeBootstrap>` in its own Suspense boundary (TBP-1340), so a developer's layout needs none. Its `location` is the
+ * page's path (`usePathname`), and on a dynamic route (`/auth/[[...path]]`) that path is request data: with
+ * `cacheComponents` (on in a fresh Next.js 16.5 app) a prerender may read it only inside `<Suspense>`, so the boundary
+ * holds that route's shell open and the page streams in from the server, in the same response, rendered for its path.
+ * A static route's path is known when it prerenders, so nothing waits there; without `cacheComponents` nothing waits
+ * at all. Server and browser render the same boundary, so the page hydrates as before.
+ */
+export function BridgeBootstrap(props: BridgeBootstrapProps) {
+  return (
+    <Suspense fallback={null}>
+      <BootstrapOnRouter {...props} />
+    </Suspense>
+  );
+}
+
+function BootstrapOnRouter({ children, packages, serverSession = true, ...props }: BridgeBootstrapProps) {
   // Outermost first: a package an app builds on this one comes before bridge-nextjs.
   const named = useMemo(() => [...(packages ?? []).filter((each) => each.name !== PACKAGE.name), PACKAGE], [packages]);
   const pathname = usePathname() ?? '/';

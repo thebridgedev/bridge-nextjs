@@ -92,6 +92,19 @@ function under(path: string, base: string): boolean {
   return path === base || path.startsWith(`${base}/`);
 }
 
+/**
+ * A read of the sign-in pages, which every visitor may load (`decidePage` allows them): a `GET` or `HEAD` under
+ * `/auth`. Next.js removes the App Router's headers before the middleware or proxy runs, so the data a sign-in page
+ * fetches for itself reaches it as a plain `GET`: with `cacheComponents` and partial prefetching (both on in a fresh
+ * Next.js 16.5 app) a prerendered page's shell is resumed from the browser that way, and refusing it as a route left
+ * the sign-in page empty (TBP-1340). The session's own routes under `/auth/session` are answered before this.
+ */
+export function readsSignInPage(request: RequestLike & { readonly url: string }): boolean {
+  const method = (request.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  return under(normalizePath(new URL(request.url).pathname), AUTH_BASE);
+}
+
 export function flagsAllow(requirement: FeatureFlagRequirement, enabled: (key: string) => boolean): boolean {
   if (typeof requirement === 'string') return enabled(requirement);
   if ('any' in requirement) return requirement.any.some(enabled);

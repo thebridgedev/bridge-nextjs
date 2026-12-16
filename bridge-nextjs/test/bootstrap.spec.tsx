@@ -8,9 +8,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  */
 const router = { push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), back: vi.fn(), forward: vi.fn(), refresh: vi.fn() };
 let pathname = '/';
+// A prerender that holds the path back, as Next.js does for a dynamic route under cacheComponents: the hook suspends.
+let pathHeldBack = false;
+const never = new Promise<never>(() => {});
 
 vi.mock('next/navigation', () => ({
-  usePathname: () => pathname,
+  usePathname: () => {
+    if (pathHeldBack) throw never;
+    return pathname;
+  },
   useRouter: () => router,
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -21,6 +27,24 @@ const ISSUER = 'https://bridge.example.test/identity-access/apps/app-acme';
 describe('<BridgeBootstrap> rendered on the server (App Router)', () => {
   beforeEach(() => {
     pathname = '/';
+    pathHeldBack = false;
+  });
+
+  // TBP-1340: a fresh Next.js 16.5 app (cacheComponents on) failed `next build` on /auth/[[...path]], "usePathname() in
+  // a Client Component outside of <Suspense>". The path is read inside the package's own boundary, so the layout around
+  // it still renders and the app needs no <Suspense> of its own.
+  it('reads the path inside its own Suspense boundary: a prerender that holds the path back keeps the layout around it', () => {
+    pathHeldBack = true;
+    const html = renderToString(
+      <main>
+        <h1>Layout</h1>
+        <BridgeBootstrap issuer={ISSUER} rules={[{ match: '/', public: true }]}>
+          <p>Sign-in page</p>
+        </BridgeBootstrap>
+      </main>,
+    );
+    expect(html).toContain('<h1>Layout</h1>');
+    expect(html).not.toContain('Sign-in page');
   });
 
   it('renders a page open to everyone, with the path the router gives', () => {

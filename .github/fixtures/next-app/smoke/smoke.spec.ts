@@ -7,13 +7,16 @@ import { expect, test, type Page } from '@playwright/test';
  */
 const FAKE_BRIDGE = `http://localhost:${process.env.FAKE_BRIDGE_PORT ?? '4799'}`;
 
-// Opens a page and waits until it says it is ready (html[data-ready]), never for a time. Collects page errors and
-// auth-core's warning about a second copy of itself.
+// Opens a page and waits until it says it is ready (html[data-ready]), never for a time. Collects page errors,
+// auth-core's warning about a second copy of itself, and React's hydration errors (a server-rendered sign-in page must
+// hydrate as it was rendered: bridge-react 1.0.0-alpha.4 and alpha.5, TBP-1340).
 async function open(page: Page, path: string) {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
-    if (message.text().includes('[bridge-auth-core] Loaded')) errors.push(message.text());
+    const text = message.text();
+    if (text.includes('[bridge-auth-core] Loaded')) errors.push(text);
+    if (/hydrat|didn't match|did not match/i.test(text)) errors.push(text);
   });
   await page.goto(path);
   await expect(page.locator('html[data-ready]')).toBeAttached();

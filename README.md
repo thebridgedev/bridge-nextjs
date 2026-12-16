@@ -72,7 +72,7 @@ import { withBridge } from '@nebulr-group/bridge-nextjs/server';
 export const GET = withBridge(async (request, { actor }) => Response.json(await reportsFor(actor)), { featureFlag: 'reports' });
 ```
 
-`<BridgeBootstrap>` takes bridge-react's settings as props (`issuer`, `rules` with `match`, `public`, `featureFlag`, `redirectTo`, `defaultAccess`, `auth`, `billing`, `flags`, `hosted`, …) and is wired to the App Router: every page no rule marks `public` needs a signed-in person.
+`<BridgeBootstrap>` takes bridge-react's settings as props (`issuer`, `rules` with `match`, `public`, `featureFlag`, `redirectTo`, `defaultAccess`, `auth`, `billing`, `flags`, `hosted`, …) and is wired to the App Router: every page no rule marks `public` needs a signed-in person. It brings its own `<Suspense>` boundary, so your layout needs none: the app builds with `cacheComponents` on (as a fresh Next.js 16 app has it) or off.
 
 **The sign-in session lives on the server.** The proxy keeps it in two HttpOnly cookies sealed with `BRIDGE_SESSION_SECRET` (the refresh token never reaches the page), renews it, and decides every page load by the same rules before anything renders: a signed-out visitor on a protected page is sent to `/auth/sign-in`, and a client-side navigation's data request is refused before the page renders, so neither the HTML nor the RSC payload of a protected page ever reaches them. A page that renders is for the signed-in person, and a server component reads who that is:
 
