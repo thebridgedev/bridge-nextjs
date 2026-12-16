@@ -93,16 +93,53 @@ function under(path: string, base: string): boolean {
 }
 
 /**
- * A read of the sign-in pages, which every visitor may load (`decidePage` allows them): a `GET` or `HEAD` under
- * `/auth`. Next.js removes the App Router's headers before the middleware or proxy runs, so the data a sign-in page
- * fetches for itself reaches it as a plain `GET`: with `cacheComponents` and partial prefetching (both on in a fresh
- * Next.js 16.5 app) a prerendered page's shell is resumed from the browser that way, and refusing it as a route left
- * the sign-in page empty (TBP-1340). The session's own routes under `/auth/session` are answered before this.
+ * The pages `<BridgeAuthRoutes>` renders under `/auth`, by the last path segment: bridge-react's `AUTH_PAGES` and the
+ * other names they answer to (its `AUTH_PAGE_ALIASES`: `login`, `oauth-callback`), as its `authPageAt` reads a path.
+ * bridge-react exports them only from its client entry, which the proxy must not load (all of React, on the edge too),
+ * so they are listed here; test/auth-pages.spec.ts keeps the list equal to bridge-react's own.
+ */
+export const AUTH_PAGE_NAMES: readonly string[] = [
+  'sign-in',
+  'sign-up',
+  'verify-email',
+  'forgot-password',
+  'set-password',
+  'invite',
+  'workspaces',
+  'handoff',
+  'magic-link',
+  'passkey-setup',
+  'email-change',
+  'email-revert',
+  'callback',
+  'profile',
+  'security',
+  'team',
+  'device',
+  'phone',
+  'login',
+  'oauth-callback',
+];
+
+/** Whether a path is one of Bridge's own sign-in pages (`/auth/<page>`), as `<BridgeAuthRoutes>` would render it. */
+export function isAuthPagePath(path: string): boolean {
+  if (!path.startsWith(`${AUTH_BASE}/`)) return false;
+  const rest = path.slice(AUTH_BASE.length + 1);
+  return !rest.includes('/') && AUTH_PAGE_NAMES.includes(rest);
+}
+
+/**
+ * A read of one of Bridge's sign-in pages (`isAuthPagePath`), which every visitor may load (`decidePage` allows them).
+ * Next.js removes the App Router's headers before the middleware or proxy runs, so the data a sign-in page fetches for
+ * itself reaches it as a plain `GET`: with `cacheComponents` and partial prefetching (both on in a fresh Next.js 16.5
+ * app) a prerendered page's shell is resumed from the browser that way, and refusing it as a route left the sign-in
+ * page empty (TBP-1340). Only those pages: any other path under `/auth` (an app's own route handler) is decided as
+ * before. The session's own routes are answered before this.
  */
 export function readsSignInPage(request: RequestLike & { readonly url: string }): boolean {
   const method = (request.method ?? 'GET').toUpperCase();
   if (method !== 'GET' && method !== 'HEAD') return false;
-  return under(normalizePath(new URL(request.url).pathname), AUTH_BASE);
+  return isAuthPagePath(normalizePath(new URL(request.url).pathname));
 }
 
 export function flagsAllow(requirement: FeatureFlagRequirement, enabled: (key: string) => boolean): boolean {

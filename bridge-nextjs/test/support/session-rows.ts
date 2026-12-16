@@ -405,12 +405,12 @@ export function sessionRows(runtime: string): void {
     });
 
     // TBP-1340: Next.js removes the App Router's headers before the proxy runs, so a sign-in page's own data request (a
-    // fresh Next.js 16.5 app resumes the prerendered page from the browser with one) arrives as a plain GET. It is the
-    // sign-in page, open to everyone: never refused as a route. A protected page's stays refused.
-    it("lets the sign-in pages' own data request through as the page it is (a plain GET, as the proxy sees it)", async () => {
+    // fresh Next.js 16.5 app resumes the prerendered page from the browser with one) arrives as a plain GET. Bridge's own
+    // sign-in pages (what <BridgeAuthRoutes> renders) are open to everyone: never refused as a route. Nothing else.
+    it("lets a sign-in page's own data request through as the page it is (a plain GET, as the proxy sees it)", async () => {
       const standIn = await sessionStandIn();
       const app = appFor(standIn);
-      for (const path of ['/auth/sign-in', '/auth/sign-up', '/auth']) {
+      for (const path of ['/auth/sign-in', '/auth/sign-up', '/auth/forgot-password', '/auth/login', '/auth/sign-in/']) {
         for (const headers of [{ accept: '*/*' }, {}] as Record<string, string>[]) {
           const ran = await next(app, requestTo(path, null, { headers }), 'page');
           expect(ran.response.status, path).toBe(200);
@@ -423,9 +423,24 @@ export function sessionRows(runtime: string): void {
       const plain = await next(app, requestTo('/dashboard', null, { headers: { accept: '*/*' } }), 'page');
       expect(plain.response.status).toBe(401);
       expect(plain.passed).toBeNull();
-      // A write to the sign-in pages' path is no page load: decided as a route.
+      // A write to a sign-in page's path is no page load: decided as a route.
       const write = await next(app, requestTo('/auth/sign-in', null, { method: 'POST', headers: { 'next-action': 'abc' }, body: {} }));
       expect(write.response.status).toBe(401);
+    });
+
+    // Anything else under /auth is decided as before 1.0.0-alpha.2: an app's own route handler there (/auth/my-route), a
+    // path below a sign-in page, the bare base. A signed-out plain GET is refused as a route, never let through.
+    it("decides an app's own route under /auth as before: a signed-out plain GET is refused as a route", async () => {
+      const standIn = await sessionStandIn();
+      const app = appFor(standIn);
+      for (const path of ['/auth/my-route', '/auth/sign-in/extra', '/auth', '/auth/sign-inx']) {
+        for (const headers of [{ accept: '*/*' }, { accept: 'application/json' }, {}] as Record<string, string>[]) {
+          const ran = await next(app, requestTo(path, null, { headers }));
+          expect(ran.response.status, `${path} ${JSON.stringify(headers)}`).toBe(401);
+          expect(ran.response.headers.get('location')).toBeNull();
+          expect(ran.passed).toBeNull();
+        }
+      }
     });
 
     it('renders a protected page for the signed-in person on the first load, with no token in it', async () => {
