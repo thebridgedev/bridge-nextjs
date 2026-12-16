@@ -1,6 +1,7 @@
-# The app from the packed package (TBP-741): packs the package, installs the tarball into a small Next.js app on one
-# framework version, builds it, checks it refuses to start without the app key, starts it and runs a short browser smoke
-# test against it. bridge-react's reusable workflow, with this repo's script, fixture app and smoke test.
+# The app from the packed package (TBP-741, TBP-1341): makes a fresh app with the framework's own starter
+# (create-next-app@<major>), packs the package and installs the tarball, adds the files the README tells a developer to
+# add, builds it, checks it refuses to start without the app key, starts it and runs a short browser smoke test against
+# it. bridge-react's reusable workflow, with this repo's script, the README's files and the smoke test.
 name: App from the packed package
 
 on:
@@ -16,12 +17,22 @@ on:
         default: scripts/consumer-app.sh
         type: string
       fixture:
-        description: "The app the packed package is installed into"
+        description: "The README's files and the smoke test, copied over the starter's app"
         required: false
         default: .github/fixtures/next-app
         type: string
       smoke-config:
         description: "The smoke test's Playwright config (default <fixture>/smoke/playwright.config.ts)"
+        required: false
+        default: ''
+        type: string
+      cache-components:
+        description: "Next.js 16: on or off in next.config; empty keeps the starter's setting"
+        required: false
+        default: ''
+        type: string
+      ref:
+        description: "The branch or tag to test (empty: the one that started the run)"
         required: false
         default: ''
         type: string
@@ -35,11 +46,13 @@ permissions:
 
 jobs:
   app:
-    name: App on ${{ inputs.framework-version }}
+    name: App on ${{ inputs.framework-version }}${{ inputs.cache-components != '' && format(' (cacheComponents {0})', inputs.cache-components) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node-version }}
@@ -49,6 +62,7 @@ jobs:
         env:
           FIXTURE: ${{ inputs.fixture }}
           SMOKE_CONFIG: ${{ inputs.smoke-config }}
+          CACHE_COMPONENTS: ${{ inputs.cache-components }}
         run: |
           [ -n "$SMOKE_CONFIG" ] || unset SMOKE_CONFIG
           bash "${{ inputs.script }}" "${{ inputs.framework-version }}"
