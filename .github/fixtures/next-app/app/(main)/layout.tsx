@@ -1,11 +1,19 @@
+// The README's app/layout.tsx, as written (no <Suspense> of the app's own), in the (main) route group: the hosted
+// pages are another Bridge app with their own root layout. ReadyMark is the smoke test's.
+import '@nebulr-group/bridge-nextjs/styles';
 import { BridgeBootstrap } from '@nebulr-group/bridge-nextjs';
-import type { ReactNode } from 'react';
+import { rules } from '../../rules';
+import { ReadyMark } from '../ready-mark';
 
-// The issuer, as a real app reads it: NEXT_PUBLIC_BRIDGE_ISSUER, written into the page at build (consumer-app.sh points it at the fake Bridge).
-export default function MainLayout({ children }: { children: ReactNode }) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <BridgeBootstrap issuer={process.env.NEXT_PUBLIC_BRIDGE_ISSUER!} rules={[{ match: '/', public: true }]}>
-      <main>{children}</main>
-    </BridgeBootstrap>
+    <html lang="en">
+      <body>
+        <ReadyMark />
+        <BridgeBootstrap issuer={process.env.NEXT_PUBLIC_BRIDGE_ISSUER!} rules={rules}>
+          {children}
+        </BridgeBootstrap>
+      </body>
+    </html>
   );
 }

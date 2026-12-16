@@ -72,7 +72,7 @@ import { withBridge } from '@nebulr-group/bridge-nextjs/server';
 export const GET = withBridge(async (request, { actor }) => Response.json(await reportsFor(actor)), { featureFlag: 'reports' });
 ```
 
-`<BridgeBootstrap>` takes bridge-react's settings as props (`issuer`, `rules` with `match`, `public`, `featureFlag`, `redirectTo`, `defaultAccess`, `auth`, `billing`, `flags`, `hosted`, …) and is wired to the App Router: every page no rule marks `public` needs a signed-in person.
+`<BridgeBootstrap>` takes bridge-react's settings as props (`issuer`, `rules` with `match`, `public`, `featureFlag`, `redirectTo`, `defaultAccess`, `auth`, `billing`, `flags`, `hosted`, …) and is wired to the App Router: every page no rule marks `public` needs a signed-in person. It brings its own `<Suspense>` boundary, so your layout needs none: the app builds with `cacheComponents` on (as a fresh Next.js 16 app has it) or off.
 
 **The sign-in session lives on the server.** The proxy keeps it in two HttpOnly cookies sealed with `BRIDGE_SESSION_SECRET` (the refresh token never reaches the page), renews it, and decides every page load by the same rules before anything renders: a signed-out visitor on a protected page is sent to `/auth/sign-in`, and a client-side navigation's data request is refused before the page renders, so neither the HTML nor the RSC payload of a protected page ever reaches them. A page that renders is for the signed-in person, and a server component reads who that is:
 
@@ -136,7 +136,8 @@ npm test                          # type check and unit tests: the 31 backend cr
 (cd e2e && npx playwright test)   # the session in Chromium: the demo (scripts/build-demo.sh) against e2e/harness/session-bridge.ts
 npm run build                     # the package into bridge-nextjs/dist
 bash scripts/test-next.sh 15      # type check, unit tests and build on Next.js 15 (16 is the dev default)
-bash scripts/consumer-app.sh 16   # a create-next-app style app from the packed package, started and smoke-tested in Chromium
+bash scripts/consumer-app.sh 16   # an app made by create-next-app@16 with the packed package and the README's files, started and smoke-tested in Chromium
+CACHE_COMPONENTS=off bash scripts/consumer-app.sh 16   # the same with cacheComponents off (on is the starter's default)
 npm run dev                       # the demo app (demo/), against the issuer in demo/.env.local
 ```
 

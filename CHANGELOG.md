@@ -4,6 +4,19 @@ The 1.0 line (on `@nebulr-group/bridge-auth-core` 1.0), released from the `v1` b
 
 ## [Unreleased]
 
+## [1.0.0-alpha.2] - 2026-12-16
+
+**Caught up with:** `@nebulr-group/bridge-react` **1.0.0-alpha.5**, on `@nebulr-group/bridge-auth-core` **1.0.0-alpha.37** (unchanged).
+
+### Fixed
+
+- **A fresh Next 16.5 app with cacheComponents failed to build** (TBP-1340). `create-next-app@16` turns `cacheComponents` on, and an app that followed the README stopped at `next build` with ``Route "/auth/[[...path]]": Next.js encountered URL data `usePathname()` in a Client Component outside of `<Suspense>` ``: `<BridgeBootstrap>` read the page's path outside any Suspense boundary, and on a dynamic route that path is request data. `<BridgeBootstrap>` now brings its own boundary, so the app needs no `<Suspense>` of its own (an app that added one keeps working) and builds with `cacheComponents` on or off. The boundary also covers the pages inside it, so a server component that reads `headers()` (the README's account page) builds too. A static page still prerenders whole; a dynamic one (the sign-in pages) streams in, rendered for its path, and hydrates as before.
+- **The sign-in pages stayed empty in a fresh Next 16.5 app** (TBP-1340). Its partial prefetching resumes a prerendered page from the browser with a data request, and Next.js strips the App Router's headers before the proxy, so `bridgeMiddleware` saw a plain `GET` to `/auth/sign-in` and refused it as an API call (401). A `GET` or `HEAD` to one of Bridge's own sign-in pages (the ones `<BridgeAuthRoutes>` renders: `/auth/sign-in`, `/auth/sign-up`, `/auth/forgot-password`, …) is now decided as the page it is (open to everyone, as a page load always was). Everything else under `/auth`, such as an app's own route handler, is decided as before; a protected page's data request is still refused, and a write is still a route.
+
+### Changed
+
+- **The packed-package test uses create-next-app** (TBP-1341). `scripts/consumer-app.sh` makes its app with `create-next-app@15` and `create-next-app@16` (pinned to the major, no prompts, retried once on a failure) instead of copying a hand-written app, then adds the packed package and only the files the README tells a developer to add, and runs the same smoke tests. Next.js 16 runs as its starter makes it (cacheComponents on) and once with cacheComponents off. It runs on every pull request, before every publish (a failure blocks it) and nightly (`nightly-starter-apps.yml`).
+
 ## [1.0.0-alpha.1] - 2026-12-11
 
 **Caught up with:** `@nebulr-group/bridge-react` **1.0.0-alpha.5**, on `@nebulr-group/bridge-auth-core` **1.0.0-alpha.37** (the exact version this package and bridge-react depend on, so one copy installs). The server sign-in session (TBP-1190, server session design 8, 9.2 and 14).
