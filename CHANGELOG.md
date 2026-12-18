@@ -4,6 +4,12 @@ The 1.0 line (on `@nebulr-group/bridge-auth-core` 1.0), released from the `v1` b
 
 ## [Unreleased]
 
+**Caught up with:** lead `@nebulr-group/bridge-svelte` 1.0.0-alpha.45 plus its sign-in mismatch message (TBP-1354, bridge-svelte#133), through `@nebulr-group/bridge-react`'s next alpha (bridge-react#54) and `@nebulr-group/bridge-auth-core`'s next alpha (auth-core#82). The dependency moves to those versions when they are published; this package has no copy of the components, so nothing else changes here.
+
+### Added
+
+- **A clear message when the app's sign-in setting and the code disagree (TBP-1354), from bridge-react.** When the app is set to sign people in on Bridge's hosted page but that page is off for it (and the code shows the pages in the app), or set to sign people in on its own pages while the code passes `hosted`, `<BridgeAuthRoutes>` says which setting to change instead of handing over to a page that cannot sign anyone in. In Next.js the full message shows under `next dev` (`process.env.NODE_ENV === 'development'`, which Next.js sets when it builds; Bridge's options carry no app mode); a production build shows only "Sign-in isn't set up yet." Every mode logs one console warning per page load. Nobody is sent to another page than the setting says. Checked by building the sample app (`next build`, Next 16) on the packed bridge-react and auth-core: it builds, and the production bundle answers "production".
+
 ## [1.0.0-alpha.2] - 2026-12-16
 
 **Caught up with:** `@nebulr-group/bridge-react` **1.0.0-alpha.5**, on `@nebulr-group/bridge-auth-core` **1.0.0-alpha.37** (unchanged).
