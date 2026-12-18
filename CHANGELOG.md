@@ -4,6 +4,11 @@ The 1.0 line (on `@nebulr-group/bridge-auth-core` 1.0), released from the `v1` b
 
 ## [Unreleased]
 
+## [1.0.0-alpha.4] - 2026-12-18
+
+### Fixed
+- **A sign-in Bridge refuses says what to fix (TBP-1355).** When Bridge refuses the server's sign-in request, for example because `https://<your app>/auth/session/callback` is not registered as a sign-in return, `/auth/session/start` used to answer 503 "Bridge cannot be reached" and the sign-in page showed "This is not available right now", with nothing in the server log. It now answers 500 `misconfigured` with Bridge's reason and the address to register, and writes the same to the server log. On `@nebulr-group/bridge-auth-core` 1.0.0-alpha.39 (was alpha.38) and `@nebulr-group/bridge-react` 1.0.0-alpha.7 (was alpha.6).
+
 ## [1.0.0-alpha.3] - 2026-12-18
 
 **Caught up with:** lead `@nebulr-group/bridge-svelte` 1.0.0-alpha.46 (its sign-in mismatch message, TBP-1354), through `@nebulr-group/bridge-react` 1.0.0-alpha.6 and `@nebulr-group/bridge-auth-core` 1.0.0-alpha.38 (were 1.0.0-alpha.5 and 1.0.0-alpha.37). This package has no copy of the components, so nothing else changes here.
