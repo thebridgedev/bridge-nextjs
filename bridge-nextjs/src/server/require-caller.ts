@@ -1,4 +1,4 @@
-import { BridgeRefusal, isBridgeError, type Actor, type BridgeError, type BridgeServer, type FlagSet, type RequestLike as CoreRequest } from '@nebulr-group/bridge-auth-core/server';
+import { BridgeRefusal, isBridgeError, type Actor, type BridgeError, type BridgeServer, type FlagSet, type Hint, type RequestLike as CoreRequest } from '@nebulr-group/bridge-auth-core/server';
 import { workspaceNamedBy } from './key-workspace.js';
 import { BRIDGE_DEFAULTS, type FeatureFlagRequirement } from './options.js';
 import { billingLockedFrom, featureRefusal, unmetFlag } from './refusal.js';
@@ -28,6 +28,8 @@ export interface RouteNeeds {
   /** The method auth-core is told: a person's write is refused in a workspace that is not active or is locked. */
   readonly method: string;
   readonly featureFlag?: FeatureFlagRequirement;
+  /** The app's hints for this request, for the flag reads (asked once, only when flags are read). */
+  readonly hints?: (actor: Actor | null) => Promise<Readonly<Record<string, Hint>>>;
 }
 
 export interface Decided {
@@ -83,12 +85,14 @@ export async function requireCaller(
   const readFlags = (): Promise<FlagSet> => {
     // Flags are read for the caller that checked out, a person or a key, never with a credential that failed its
     // check. With no caller Bridge answers as it does for any visitor: public flags only, with no credential sent.
-    flags ??=
-      actor === null
-        ? server.flags.forVisitor()
-        : checked !== null
-          ? Promise.resolve(checked)
-          : server.flags.forRequest(credentials as CoreRequest, {}, workspaceOption(actor, request));
+    flags ??= (async () => {
+      // The app's hints for the request (route rules read flags with them); none without a hints function.
+      const hints = needs.hints === undefined ? {} : await needs.hints(actor);
+      const none = Object.keys(hints).length === 0;
+      if (actor === null) return none ? server.flags.forVisitor() : server.flags.forVisitor(hints);
+      if (checked !== null && none) return checked;
+      return server.flags.forRequest(credentials as CoreRequest, hints, workspaceOption(actor, request));
+    })();
     return flags;
   };
 

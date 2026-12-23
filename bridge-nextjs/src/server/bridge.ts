@@ -6,6 +6,7 @@ import { BRIDGE_DEFAULTS, type BridgeMiddlewareOptions, type BridgeSetup, type F
 import { bridgeStateOf, header, setBridgeState, type RequestLike } from './request.js';
 import { requireCaller, type Accept, type Log } from './require-caller.js';
 import { compileRules, findRule } from './rules.js';
+import { giveHints, givenHints, serverHints, type HintsSource } from './hints.js';
 import { absoluteLocation, bringsCredential, clientAddress, decidePage, hasSessionCookie, isPageLoad, MIDDLEWARE_MARK, NOT_MIDDLEWARE, readsSignInPage, withCookieLines } from './session.js';
 import { createBridgeServer, processEnv, serverOptionsOf } from './server.js';
 
@@ -110,14 +111,40 @@ export function bridgeOn(server: () => BridgeServer, setup: () => BridgeSetup): 
     };
   };
 
+  /** The hints function for a request: the middleware's own for a request it decides, else the setup's. */
+  const hintsSourceOf = (request: object): HintsSource | undefined => {
+    const fromMiddleware = givenHints(request);
+    if (fromMiddleware !== undefined) return fromMiddleware;
+    const { hints, hintsTimeoutMs } = setup();
+    return hints === undefined ? undefined : { hints, timeoutMs: hintsTimeoutMs ?? BRIDGE_DEFAULTS.hintsTimeoutMs };
+  };
+  /** The app's hints for one request object, asked at most once. */
+  const asked = new WeakMap<object, Promise<Hints>>();
+  const requestHints = (request: RequestLike, actor: Actor | null): Promise<Hints> => {
+    let answer = asked.get(request);
+    if (answer === undefined) {
+      const source = hintsSourceOf(request);
+      answer = source === undefined ? Promise.resolve({}) : serverHints(source.hints, [request, actor] as [RequestLike, Actor | null], source.timeoutMs);
+      asked.set(request, answer);
+    }
+    return answer;
+  };
+
   const forRequest = async (request: RequestLike, hints: Hints = {}): Promise<FlagSet> => {
     refuseWithoutMiddleware(request);
-    const state = bridgeStateOf(request);
+    let state = bridgeStateOf(request);
+    // With a hints function, the caller is checked first: the function is given who called.
+    if (state === undefined && hintsSourceOf(request) !== undefined) {
+      await bridge.require(request, { public: true }).catch(() => null);
+      state = bridgeStateOf(request);
+    }
     if (state !== undefined && Object.keys(hints).length === 0) return state.flags();
-    if (state !== undefined && state.actor === null) return server().flags.forVisitor(hints);
+    // The request's hints, with the ones passed here over them.
+    const merged = { ...(state?.hints === undefined ? {} : await state.hints()), ...hints };
+    if (state !== undefined && state.actor === null) return server().flags.forVisitor(merged);
     // A key may name the workspace whose plan its results use; auth-core sends it with a key and never with a person's token.
     const workspace = workspaceNamedBy((name) => header(request, name));
-    return server().flags.forRequest(request as CoreRequest, hints, workspace === undefined ? {} : { workspace });
+    return server().flags.forRequest(request as CoreRequest, merged, workspace === undefined ? {} : { workspace });
   };
 
   let management: { server: BridgeServer; client: BridgeManagement } | undefined;
@@ -138,11 +165,18 @@ export function bridgeOn(server: () => BridgeServer, setup: () => BridgeSetup): 
         server(),
         manageRoute,
         { headers: request.headers as never },
-        { accept: given.accept ?? 'any', open: given.public === true, strict, method, ...(given.featureFlag === undefined ? {} : { featureFlag: given.featureFlag }) },
+        {
+          accept: given.accept ?? 'any',
+          open: given.public === true,
+          strict,
+          method,
+          ...(given.featureFlag === undefined ? {} : { featureFlag: given.featureFlag }),
+          ...(hintsSourceOf(request) === undefined ? {} : { hints: (caller: Actor | null) => requestHints(request, caller) }),
+        },
         log,
       );
       // The flag reads and actorOf see what was decided here, on the same request object.
-      if (bridgeStateOf(request) === undefined) setBridgeState(request, { actor, flags });
+      if (bridgeStateOf(request) === undefined) setBridgeState(request, { actor, flags, hints: () => requestHints(request, actor) });
       return actor as Actor;
     },
     actorOf(request: object): Actor | null {
@@ -225,16 +259,27 @@ export function withBridgeOn(bridge: Bridge) {
  *
  * `useSession` is told the session's settings once, so the server it runs on is made with them.
  */
-export function bridgeMiddlewareOn(bridge: Bridge, useSession: (session: ServerSessionOptions | false | undefined) => void = () => undefined) {
+export function bridgeMiddlewareOn(
+  bridge: Bridge,
+  useSession: (session: ServerSessionOptions | false | undefined) => void = () => undefined,
+  useHints: (source: HintsSource | undefined) => void = () => undefined,
+) {
   return function bridgeMiddleware(options: BridgeMiddlewareOptions = {}) {
     const given = options.rules ?? [];
     const rules = compileRules(given);
     const defaultAccess = options.defaultAccess ?? BRIDGE_DEFAULTS.defaultAccess;
     if (defaultAccess !== 'public' && defaultAccess !== 'protected') throw new Error(`[bridge] defaultAccess is 'public' or 'protected', not '${String(defaultAccess)}'.`);
+    if (options.hints !== undefined && typeof options.hints !== 'function') throw new Error('[bridge] bridgeMiddleware({ hints }) is a function (request, actor) => hints.');
+    const timeoutMs = options.hintsTimeoutMs ?? BRIDGE_DEFAULTS.hintsTimeoutMs;
+    if (!(Number.isFinite(timeoutMs) && timeoutMs > 0)) throw new Error(`[bridge] bridgeMiddleware({ hintsTimeoutMs }) is a number of milliseconds above 0; got ${String(timeoutMs)}.`);
+    const hintsSource: HintsSource | undefined = options.hints === undefined ? undefined : { hints: options.hints, timeoutMs };
     useSession(options.session);
+    useHints(hintsSource);
 
     /** Decides an API request by the rules: undefined to go on, or the refusal to answer. */
     const checkApi = async (request: RequestLike): Promise<Response | undefined> => {
+      // The middleware's own hints decide the request it checks.
+      giveHints(request, hintsSource);
       const rule = findRule(rules, request);
       const open = rule !== undefined ? rule.public === true : defaultAccess === 'public';
       try {
@@ -284,6 +329,7 @@ export function bridgeMiddlewareOn(bridge: Bridge, useSession: (session: ServerS
           const checked = await server.check({ headers: forwarded } as unknown as CoreRequest);
           signedIn = checked.ok && checked.actor.kind === 'person';
         }
+        giveHints(passed, hintsSource);
         const decision = await decidePage(given, defaultAccess, new URL(request.url), signedIn, async () => {
           const flags = await bridge.flags.forRequest(passed).catch(() => null);
           return (key: string) => flags?.enabled(key) ?? false;
@@ -323,7 +369,7 @@ function shared(): Shared {
 function appServer(): BridgeServer {
   const state = shared();
   if (state.server === null) {
-    const { strictWrites: _s, manageRoute: _m, debug: _d, ...options } = state.setup;
+    const { strictWrites: _s, manageRoute: _m, debug: _d, hints: _h, hintsTimeoutMs: _t, ...options } = state.setup;
     state.server = createBridgeServer(options, processEnv());
   }
   return state.server;
@@ -342,12 +388,24 @@ function useAppSession(session: ServerSessionOptions | false | undefined): void 
   state.server = null;
 }
 
+/**
+ * The middleware's hints function: the default of the route handlers' flag reads in the same process, unless the setup
+ * names its own. It changes no server.
+ */
+function useAppHints(source: HintsSource | undefined): void {
+  if (source === undefined) return;
+  const state = shared();
+  if (state.setup.hints !== undefined && state.setup.hints !== source.hints) return;
+  state.setup = { ...state.setup, hints: source.hints, hintsTimeoutMs: state.setup.hintsTimeoutMs ?? source.timeoutMs };
+}
+
 /** Sets up the app's Bridge (for `register`), replacing a server made before with other settings. */
 export function setUp(setup: BridgeSetup): BridgeServer {
   const state = shared();
-  // The middleware's session settings, given before, stay unless this setup names its own.
+  // The middleware's session settings and hints, given before, stay unless this setup names its own.
   const kept = state.setup.session;
-  state.setup = setup.session === undefined && kept !== undefined ? { ...setup, session: kept } : setup;
+  const keptHints = setup.hints === undefined && state.setup.hints !== undefined ? { hints: state.setup.hints, ...(state.setup.hintsTimeoutMs === undefined ? {} : { hintsTimeoutMs: state.setup.hintsTimeoutMs }) } : {};
+  state.setup = { ...(setup.session === undefined && kept !== undefined ? { ...setup, session: kept } : setup), ...keptHints };
   if (state.server !== null) void state.server.close().catch(() => undefined);
   state.server = null;
   return appServer();
@@ -372,5 +430,5 @@ export const bridge: Bridge = bridgeOn(appServer, () => shared().setup);
 export const withBridge = withBridgeOn(bridge);
 
 /** The middleware or proxy, on the app's Bridge. */
-export const bridgeMiddleware = bridgeMiddlewareOn(bridge, useAppSession);
+export const bridgeMiddleware = bridgeMiddlewareOn(bridge, useAppSession, useAppHints);
 
