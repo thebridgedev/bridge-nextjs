@@ -41,7 +41,7 @@ export async function POST(request: Request) {
 }
 ```
 
-`accept`: `jwt` (a person's or a job's token), `api_token` (a key), `any` (the default). `public: true` opens a route to callers with no credential (`actor` is null). A key reaches a route only through a `featureFlag` or `public: true`. Route handlers run on Node or the edge (`export const runtime = 'edge'`) with the same answers.
+`accept`: `jwt` (a person's or a job's token), `api_token` (a key), `any` (the default). `public: true` opens a route to callers with no credential (`actor` is null). The actor is `{ kind, id, personId, workspaceId, sessionId, appId, standing, email, role, privileges }`: `role` and `privileges` come from the verified credential (a job and a key have no role), for display and your own choices; feature flags stay the recommended gate, and they change at the next token renewal, not at once. A key reaches a route only through a `featureFlag` or `public: true`. Route handlers run on Node or the edge (`export const runtime = 'edge'`) with the same answers.
 
 ## Middleware or proxy
 

@@ -97,13 +97,15 @@ In your app's settings in Bridge, add your app's address as a browser address, `
 'use client';
 import { FeatureFlag, SignOutButton, bridgeFetch, useFlag, useSession } from '@nebulr-group/bridge-nextjs';
 
-const session = useSession();            // loading | signed-out | signed-in
+const session = useSession();            // loading | signed-out | signed-in (workspace: id, standing, role, privileges)
 const reports = useFlag('reports');      // every gate is a flag
 <FeatureFlag flagKey="reports" upgrade><Reports /></FeatureFlag>
 await bridgeFetch('/api/reports');       // your route handler, with the person's token
 ```
 
 Every bridge-react name is here, the same: components, hooks, stores, `logout`, `bridgeFetch`. The package is a client boundary, so a server component (a layout, a page) can render the components, and the hooks and stores are for client components.
+
+`useSession()`'s `workspace` is `{ id, standing, role, privileges }` once signed in, and on the server the caller (`bridge.require`, `context.actor`) carries `role` and `privileges` too, read from the verified token (a job and a key have no role). They change at the next token renewal (minutes), not at once. Every gate is best made a feature flag: the flag's rule says why (a privilege, a plan feature or a rollout), and the owner can change it in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
 
 ## On the server
 
