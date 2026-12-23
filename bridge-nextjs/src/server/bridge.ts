@@ -36,7 +36,10 @@ export interface BridgeFlagReads {
    * visitor. Read once per request once `bridge.require` ran on it.
    */
   forRequest(request: RequestLike, hints?: Hints): Promise<FlagSet>;
-  /** The flag results Bridge gives a visitor: public flags only, asked with no credential. */
+  /**
+   * The flag results Bridge gives a visitor, asked with no credential. Signed-out visitors see only flags with no rule; any rule waits for sign-in.
+   * `hints` is deprecated: Bridge ignores hints for a visitor, so they change no answer.
+   */
   forVisitor(hints?: Hints): Promise<FlagSet>;
   /**
    * One workspace's flag results, for code with no request in hand (a scheduled job, an admin task). Read with the app
