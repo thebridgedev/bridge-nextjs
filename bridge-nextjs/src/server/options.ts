@@ -1,4 +1,5 @@
 import type { ServerSessionOptions } from '@nebulr-group/bridge-auth-core/server';
+import type { HintsFunction } from './hints.js';
 import type { ServerOptions } from './server.js';
 
 /** A flag requirement: one flag, any of several, or all of several. */
@@ -47,6 +48,19 @@ export interface BridgeSetup extends ServerOptions {
   manageRoute?: string;
   /** Log what is decided. Never logs a credential. @default false */
   debug?: boolean;
+  /**
+   * The app's hints for this server's flag reads: `(request, actor) => hints | Promise<hints>`, `actor` being the
+   * verified caller, or null for a visitor. The default hints of `bridge.require`, `withBridge`,
+   * `bridge.flags.forRequest` and `bridge.enabled` in route handlers, server components and server actions; hints
+   * passed to `forRequest` add to it and win on the same key. Asked once per request object, only when flags are read.
+   * `bridgeMiddleware({ hints })` gives it here too when the middleware runs in the same process (Node); with an edge
+   * middleware, give the same function here (in `register`). Keep it to a quick lookup, cached per workspace. Fails
+   * closed: if it throws or takes longer than `hintsTimeoutMs`, flags are read with no app hints (a flag that needs one
+   * stays off), with a `[bridge]` warning once per process. Keys starting with `bridge:` are left out.
+   */
+  hints?: HintsFunction;
+  /** How long `hints` may take. @default 2000 */
+  hintsTimeoutMs?: number;
 }
 
 /** How `bridgeMiddleware` checks the requests it sees (those your `config.matcher` sends it). */
@@ -67,10 +81,25 @@ export interface BridgeMiddlewareOptions {
    * for an app with no pages on this server: the middleware then checks the API paths it is given, as before.
    */
   session?: ServerSessionOptions | false;
+  /**
+   * The app's hints for the rules: `(request, actor) => hints | Promise<hints>`, `actor` being the verified caller, or
+   * null for a visitor. Asked at most once per request, only when a rule's `featureFlag` needs flags, before the rule
+   * decides: a page is sent to its `redirectTo` (or answered 403) and an API route refused 403 by the flag as the hints
+   * make it. The middleware runs before React renders, possibly on the edge, on every request it decides: keep it to a
+   * quick, cached lookup (an in-memory cache per workspace, or a fast store), never a slow query. Fails closed: if it
+   * throws or takes longer than `hintsTimeoutMs`, the request is decided with no app hints (a flag that needs one stays
+   * off, so the route is refused), with a `[bridge]` warning once per process. Keys starting with `bridge:` are left
+   * out; who the caller is always comes from the token. Also the default of route handlers' flag reads in the same
+   * process (see `BridgeSetup.hints`).
+   */
+  hints?: HintsFunction;
+  /** How long `hints` may take before the request is decided without the app's hints. @default 2000 */
+  hintsTimeoutMs?: number;
 }
 
 export const BRIDGE_DEFAULTS = {
   manageRoute: '/subscription',
   defaultAccess: 'protected' as const,
   strictWrites: true,
+  hintsTimeoutMs: 2_000,
 } as const;

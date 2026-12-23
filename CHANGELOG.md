@@ -4,6 +4,21 @@ The 1.0 line (on `@nebulr-group/bridge-auth-core` 1.0), released from the `v1` b
 
 ## [Unreleased]
 
+## [1.0.0-alpha.6] - 2026-12-23
+
+**Caught up with:** lead `@nebulr-group/bridge-svelte` 1.0.0-alpha.50 (hints that reach route rules, TBP-1368), through `@nebulr-group/bridge-react` 1.0.0-alpha.10 and `@nebulr-group/bridge-auth-core` 1.0.0-alpha.41 (were 1.0.0-alpha.9 and 1.0.0-alpha.40). The backend credentials rows are unchanged.
+
+### Added
+
+- **The middleware's hints: `bridgeMiddleware({ rules, hints, hintsTimeoutMs })` (TBP-1368).** `hints: (request, actor) => hints | Promise<hints>`, `actor` being the verified caller, or null for a visitor. Asked at most once per request, only when a rule's flag is read, before the rule decides: a page goes to its `redirectTo` (or 403) and an API route is refused 403 as the flag says with those hints. It runs before React and possibly on the edge: keep it to a quick lookup, cached per workspace. If it throws or takes longer than `hintsTimeoutMs` (default 2000), the request is decided with no app hints (fail closed), with a `[bridge]` warning once per process.
+- **The server's default hints: `register({ hints, hintsTimeoutMs })` (`BridgeSetup`).** The default hints of `bridge.require`, `withBridge`, `bridge.flags.forRequest` and `bridge.enabled` in route handlers, server components and server actions; hints passed to `forRequest` add to it and win on a key. `bridgeMiddleware({ hints })` gives it too when the middleware runs in the same process; with an edge middleware, give it to `register` as well.
+- **`<BridgeBootstrap hints>` can be a function** `({ workspace }) => hints`, from bridge-react 1.0.0-alpha.10: called before the first flag load and at every workspace switch.
+
+### Changed
+
+- From bridge-react 1.0.0-alpha.10: fixed `hints` go with the first flag load, and the browser's route guard reads `flags.forRoutes()`, so `setHints` never changes a route decision.
+- **Hint keys starting with `bridge:` are left out** of every app hint, in the browser and on the server (auth-core alpha.41), with one `[bridge]` warning.
+
 ## [1.0.0-alpha.5] - 2026-12-23
 
 **Caught up with:** lead `@nebulr-group/bridge-svelte` 1.0.0-alpha.49 (the signed-in person's role and privileges, TBP-1367), through `@nebulr-group/bridge-react` 1.0.0-alpha.9 and `@nebulr-group/bridge-auth-core` 1.0.0-alpha.40 (were 1.0.0-alpha.7 and 1.0.0-alpha.39). The backend credentials rows are unchanged; all 31 answer as before.

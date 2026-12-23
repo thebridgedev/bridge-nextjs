@@ -1,4 +1,4 @@
-import type { Actor, FlagSet } from '@nebulr-group/bridge-auth-core/server';
+import type { Actor, FlagSet, Hint } from '@nebulr-group/bridge-auth-core/server';
 
 /**
  * A request as Next.js gives it to a route handler, middleware or proxy (`Request`, `NextRequest`), or only its headers
@@ -41,6 +41,8 @@ export interface BridgeRequestState {
   readonly actor: Actor | null;
   /** The caller's flag results, read once per request. */
   flags(): Promise<FlagSet>;
+  /** The app's hints for this request (none without a hints function), asked once. */
+  hints?(): Promise<Readonly<Record<string, Hint>>>;
 }
 
 const states = new WeakMap<object, BridgeRequestState>();

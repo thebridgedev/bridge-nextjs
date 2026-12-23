@@ -13,7 +13,8 @@ import { createHash } from 'node:crypto';
 import { BridgeRefusal, type BridgeServer, type ServerSessionOptions } from '@nebulr-group/bridge-auth-core/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { bridgeMiddlewareOn, type Bridge, type RequireOptions } from '../../src/server/bridge.js';
-import type { RouteRule } from '../../src/server/options.js';
+import type { BridgeMiddlewareOptions, BridgeSetup, RouteRule } from '../../src/server/options.js';
+import { resetHintsWarning } from '../../src/server/hints.js';
 import { createBridgeServer } from '../../src/server/server.js';
 import { MIDDLEWARE_MARK } from '../../src/server/session.js';
 import { SERVER_SESSION, type Scenario, type SessionRow } from '../conformance/server-session.js';
@@ -92,13 +93,41 @@ interface App {
 
 const servers: BridgeServer[] = [];
 
-function appFor(standIn: SessionStandIn, given: { session?: Partial<ServerSessionOptions>; strictLagMs?: number; maxLagMs?: number; rules?: RouteRule[]; defaultAccess?: 'public' | 'protected' } = {}): App {
+interface AppGiven {
+  session?: Partial<ServerSessionOptions>;
+  strictLagMs?: number;
+  maxLagMs?: number;
+  rules?: RouteRule[];
+  defaultAccess?: 'public' | 'protected';
+  /** The middleware's hints function (TBP-1368). */
+  hints?: BridgeMiddlewareOptions['hints'];
+  hintsTimeoutMs?: number;
+  /** The route handlers' hints function (`BridgeSetup.hints`). */
+  setupHints?: BridgeSetup['hints'];
+  /** Bridge's rule for `dashboard-preview` (on when the hint `betaEnrolled` is true), keeping each read's context. */
+  contexts?: Record<string, unknown>[];
+}
+
+/** The stand-in's fetch, with Bridge's rule for `dashboard-preview` that reads the hint `betaEnrolled`. */
+function withPreviewRule(fetchFn: typeof fetch, contexts: Record<string, unknown>[]): typeof fetch {
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (request.method === 'POST' && request.url.endsWith('/ofrep/v1/evaluate/flags')) {
+      const context = ((await request.clone().json()) as { context: Record<string, unknown> }).context;
+      contexts.push(context);
+      return Response.json({ flags: [{ key: 'dashboard-preview', value: context['betaEnrolled'] === true, reason: 'TARGETING_MATCH' }, { key: 'reports', value: true, reason: 'TARGETING_MATCH' }, { key: 'bridge-workspace-paid', value: true, reason: 'STATIC' }] });
+    }
+    return fetchFn(request);
+  }) as typeof fetch;
+}
+
+function appFor(standIn: SessionStandIn, given: AppGiven = {}): App {
   const session = { secret: SESSION_SECRET, ...given.session } as ServerSessionOptions;
   const server = createBridgeServer(
     {
       issuer: ISSUER,
       appKey: APP_KEY,
-      fetch: standIn.fetch,
+      fetch: given.contexts === undefined ? standIn.fetch : withPreviewRule(standIn.fetch, given.contexts),
       revocationUpdates: 'polling',
       revocationIntervalMs: 20,
       usageFlushMs: 60_000,
@@ -109,9 +138,15 @@ function appFor(standIn: SessionStandIn, given: { session?: Partial<ServerSessio
     {},
   );
   servers.push(server);
-  const bridge = bridgeWith(server);
+  const bridge = bridgeWith(server, given.setupHints === undefined ? {} : { hints: given.setupHints });
   // The API routes decide for themselves (as auth-core's reference app does); pages by the rules.
-  const middleware = bridgeMiddlewareOn(bridge)({ rules: [...(given.rules ?? RULES), { match: '/api/**', public: true }], defaultAccess: given.defaultAccess ?? 'protected', session });
+  const middleware = bridgeMiddlewareOn(bridge)({
+    rules: [...(given.rules ?? RULES), { match: '/api/**', public: true }],
+    defaultAccess: given.defaultAccess ?? 'protected',
+    session,
+    ...(given.hints === undefined ? {} : { hints: given.hints }),
+    ...(given.hintsTimeoutMs === undefined ? {} : { hintsTimeoutMs: given.hintsTimeoutMs }),
+  });
   return { bridge, server, middleware };
 }
 
@@ -169,7 +204,7 @@ async function until<T>(ask: () => Promise<T>, done: (value: T) => boolean): Pro
   return value;
 }
 
-async function signedIn(given: Parameters<typeof appFor>[1] = {}, standInOptions: Parameters<typeof sessionStandIn>[0] = {}) {
+async function signedIn(given: AppGiven = {}, standInOptions: Parameters<typeof sessionStandIn>[0] = {}) {
   const standIn = await sessionStandIn(standInOptions);
   const app = appFor(standIn, given);
   const jar = new Jar();
@@ -346,6 +381,104 @@ const rsc = { rsc: '1', accept: '*/*' };
 export function sessionRows(runtime: string): void {
   afterEach(async () => {
     for (const server of servers.splice(0)) await server.close();
+  });
+
+  describe(`server session, ${runtime}: the middleware's hints reach the rules (TBP-1368)`, () => {
+    const HINT_RULES: RouteRule[] = [
+      { match: '/', public: true },
+      { match: '/preview', featureFlag: 'dashboard-preview', redirectTo: '/' },
+      { match: '/api/preview', featureFlag: 'dashboard-preview' },
+    ];
+    const db = { isBetaEnrolled: async (workspaceId: string) => workspaceId === 'ws-acme' };
+    const quiet = async <T>(run: (warnings: string[]) => Promise<T>): Promise<T> => {
+      resetHintsWarning();
+      const warnings: string[] = [];
+      const real = console.warn;
+      console.warn = (message: unknown) => void warnings.push(String(message));
+      try {
+        return await run(warnings);
+      } finally {
+        console.warn = real;
+      }
+    };
+
+    it('decides a page before it renders with the hints: redirectTo when the hint says no, the page when yes', async () => {
+      const enrolled = await signedIn({ rules: HINT_RULES, contexts: [], hints: async (_request, actor) => ({ betaEnrolled: actor?.workspaceId ? await db.isBetaEnrolled(actor.workspaceId) : false }) });
+      expect((await next(enrolled.app, requestTo('/preview', enrolled.jar, { headers: html }), 'page')).response.status).toBe(200);
+      const outside = await signedIn({ rules: HINT_RULES, contexts: [], hints: () => ({ betaEnrolled: false }) });
+      const off = await next(outside.app, requestTo('/preview', outside.jar, { headers: html }), 'page');
+      expect(off.response.status).toBe(307);
+      expect(new URL(off.response.headers.get('location') as string).pathname).toBe('/');
+    });
+
+    it('decides an API route with the hints: on to the route when on, 403 FEATURE_OFF when off', async () => {
+      const enrolled = await signedIn({ rules: HINT_RULES, contexts: [], hints: () => ({ betaEnrolled: true }) });
+      expect((await next(enrolled.app, requestTo('/api/preview', enrolled.jar))).response.status).toBe(200);
+      const outside = await signedIn({ rules: HINT_RULES, contexts: [], hints: () => ({ betaEnrolled: false }) });
+      const off = await next(outside.app, requestTo('/api/preview', outside.jar));
+      expect(off.passed).toBeNull();
+      expect(off.response.status).toBe(403);
+      expect(await off.response.json()).toMatchObject({ code: 'FEATURE_OFF' });
+    });
+
+    it('asks the function at most once per request, with the verified caller, and not when nothing reads flags', async () => {
+      const callers: unknown[] = [];
+      const { app, jar } = await signedIn({ rules: HINT_RULES, contexts: [], hints: (_request, actor) => {
+        callers.push(actor?.id ?? null);
+        return { betaEnrolled: true };
+      } });
+      const before = callers.length;
+      await next(app, requestTo('/api/preview', jar));
+      expect(callers.slice(before)).toEqual([ALICE.id]);
+      const after = callers.length;
+      await next(app, requestTo('/', jar, { headers: html }), 'page');
+      expect(callers.length).toBe(after);
+    });
+
+    it('is the default of the route handlers\' flag reads; hints passed add to it and win on a key', async () => {
+      const contexts: Record<string, unknown>[] = [];
+      const { app, jar } = await signedIn({ rules: HINT_RULES, contexts, setupHints: () => ({ betaEnrolled: true, country: 'SE' }) });
+      const ran = await next(app, requestTo('/api/me', jar));
+      const passed = ran.passed as Request;
+      expect(await app.bridge.require(passed, { featureFlag: 'dashboard-preview' })).toMatchObject({ id: ALICE.id });
+      expect((await app.bridge.flags.forRequest(passed)).enabled('dashboard-preview')).toBe(true);
+      const own = await app.bridge.flags.forRequest(passed, { betaEnrolled: false, page: 'charts' });
+      expect(own.enabled('dashboard-preview')).toBe(false);
+      expect(contexts.at(-1)).toEqual({ betaEnrolled: false, country: 'SE', page: 'charts' });
+    });
+
+    it('fails closed when the function throws: the page is redirected, the API route refused, one [bridge] warning', async () => {
+      await quiet(async (warnings) => {
+        const { app, jar } = await signedIn({ rules: HINT_RULES, contexts: [], hints: () => {
+          throw new Error('database down');
+        } });
+        expect((await next(app, requestTo('/preview', jar, { headers: html }), 'page')).response.status).toBe(307);
+        expect((await next(app, requestTo('/api/preview', jar))).response.status).toBe(403);
+        expect(warnings.filter((each) => each.startsWith('[bridge]') && each.includes('database down'))).toHaveLength(1);
+      });
+    });
+
+    it('fails closed when the function takes longer than hintsTimeoutMs (the edge cannot wait)', async () => {
+      await quiet(async (warnings) => {
+        const { app, jar } = await signedIn({ rules: HINT_RULES, contexts: [], hintsTimeoutMs: 20, hints: () => new Promise((resolve) => setTimeout(() => resolve({ betaEnrolled: true }), 500)) });
+        expect((await next(app, requestTo('/preview', jar, { headers: html }), 'page')).response.status).toBe(307);
+        expect(warnings.some((each) => each.includes('20 ms'))).toBe(true);
+      });
+    });
+
+    it("never sends Bridge's own facts (bridge: keys) from the app's hints", async () => {
+      const contexts: Record<string, unknown>[] = [];
+      const { app, jar } = await signedIn({ rules: HINT_RULES, contexts, hints: () => ({ betaEnrolled: true, 'bridge:billing.entitlement.reports': true }) });
+      await next(app, requestTo('/api/preview', jar));
+      expect(contexts.length).toBeGreaterThan(0);
+      expect(contexts.every((each) => Object.keys(each).every((key) => !key.startsWith('bridge:')))).toBe(true);
+    });
+
+    it('refuses hints that are not a function and a hintsTimeoutMs that is not above 0', async () => {
+      const standIn = await sessionStandIn();
+      expect(() => appFor(standIn, { hints: { betaEnrolled: true } as never })).toThrow(/hints/);
+      expect(() => appFor(standIn, { hints: () => ({}), hintsTimeoutMs: 0 })).toThrow(/hintsTimeoutMs/);
+    });
   });
 
   describe(`server session, ${runtime}: the conformance rows, copied unchanged from auth-core`, () => {
