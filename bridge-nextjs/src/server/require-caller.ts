@@ -84,7 +84,7 @@ export async function requireCaller(
   let flags: Promise<FlagSet> | null = null;
   const readFlags = (): Promise<FlagSet> => {
     // Flags are read for the caller that checked out, a person or a key, never with a credential that failed its
-    // check. With no caller Bridge answers as it does for any visitor: public flags only, with no credential sent.
+    // check. With no caller Bridge answers as it does for any visitor: only flags with no rule, with no credential sent.
     flags ??= (async () => {
       // The app's hints for the request (route rules read flags with them); none without a hints function.
       const hints = needs.hints === undefined ? {} : await needs.hints(actor);
