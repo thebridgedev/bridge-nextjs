@@ -1,6 +1,6 @@
 # Feature flags: Next.js
 
-Every gate in your app is a flag: a link, a page, a button, a route. The flag's rule in Bridge says why it is on (a privilege, a plan feature, a rollout); your code never reads a role or the plan.
+Every gate in your app is a flag: a link, a page, a button, a route. The flag's rule in Bridge says why it is on (a privilege, a plan feature, a rollout); your code never reads the plan, and the owner can change the rule in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
 
 ## In components
 

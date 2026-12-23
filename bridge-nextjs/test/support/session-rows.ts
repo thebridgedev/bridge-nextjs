@@ -124,7 +124,7 @@ async function route(app: App, kind: Route, request: Request): Promise<Response>
     }
     const options: RequireOptions = kind === 'keys-only' ? { accept: 'api_token', featureFlag: 'reports' } : {};
     const actor = await app.bridge.require(request, options);
-    return Response.json({ caller: actor.kind, id: actor.id, email: actor.email ?? null });
+    return Response.json({ caller: actor.kind, id: actor.id, email: actor.email ?? null, role: actor.role ?? null, privileges: actor.privileges ?? [] });
   } catch (error) {
     if (error instanceof BridgeRefusal) return error.response();
     throw error;
@@ -455,6 +455,13 @@ export function sessionRows(runtime: string): void {
         expect(ran.passed?.headers.get('authorization')).toMatch(/^Bearer /);
         expect(ran.passed?.headers.get(MIDDLEWARE_MARK)).toBe('1');
       }
+    });
+
+    it("gives a route handler the person's role and privileges, read from the verified token", async () => {
+      const { app, jar } = await signedIn();
+      const ran = await next(app, requestTo('/api/me', jar), 'person');
+      expect(ran.response.status).toBe(200);
+      expect(await ran.response.json()).toMatchObject({ caller: 'person', email: ALICE.email, role: 'OWNER', privileges: ['billing:manage', 'users:write'] });
     });
 
     it('renews an expired access token on a page load, and writes both cookies on the page', async () => {
