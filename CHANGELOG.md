@@ -4,6 +4,10 @@ The 1.0 line (on `@nebulr-group/bridge-auth-core` 1.0), released from the `v1` b
 
 ## [Unreleased]
 
+### Changed
+
+- Docs only: a flag's rule now reads "can be changed in the dashboard without a code change" everywhere (it said "the owner can change"). No code change.
+
 ## [1.0.0-alpha.8] - 2026-12-23
 
 **Caught up with:** lead `@nebulr-group/bridge-svelte` 1.0.0-alpha.52 (docs only), through `@nebulr-group/bridge-react` 1.0.0-alpha.11 (unchanged). On `@nebulr-group/bridge-auth-core` 1.0.0-alpha.41.
