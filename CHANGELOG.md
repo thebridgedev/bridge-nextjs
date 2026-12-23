@@ -4,6 +4,14 @@ The 1.0 line (on `@nebulr-group/bridge-auth-core` 1.0), released from the `v1` b
 
 ## [Unreleased]
 
+## [1.0.0-alpha.7] - 2026-12-23
+
+**Caught up with:** lead `@nebulr-group/bridge-svelte` 1.0.0-alpha.51 (its visitor fixes are in its server; this package's server already read a visitor's flags with `forVisitor` and the hints, and refused a visitor on an open route whose flag is off), through `@nebulr-group/bridge-react` 1.0.0-alpha.11 (was alpha.10). On `@nebulr-group/bridge-auth-core` 1.0.0-alpha.41. The backend credentials rows are unchanged.
+
+### Fixed
+
+- **`requireFlag(key, { redirectTo })` decides like a route** (from bridge-react 1.0.0-alpha.11): it reads `flags.forRoutes()` (the app's hints alone), so a page's `setHints` can no longer turn it on and skip its redirect. `useFlag`, `flag` and `<FeatureFlag>`, which show or hide something on the page, still read the page's results, `setHints` included.
+
 ## [1.0.0-alpha.6] - 2026-12-23
 
 **Caught up with:** lead `@nebulr-group/bridge-svelte` 1.0.0-alpha.50 (hints that reach route rules, TBP-1368), through `@nebulr-group/bridge-react` 1.0.0-alpha.10 and `@nebulr-group/bridge-auth-core` 1.0.0-alpha.41 (were 1.0.0-alpha.9 and 1.0.0-alpha.40). The backend credentials rows are unchanged.
