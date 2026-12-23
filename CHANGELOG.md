@@ -4,6 +4,10 @@ The 1.0 line (on `@nebulr-group/bridge-auth-core` 1.0), released from the `v1` b
 
 ## [Unreleased]
 
+## [1.0.0-alpha.9] - 2026-12-23
+
+**Caught up with:** lead `@nebulr-group/bridge-svelte` 1.0.0-alpha.53 (docs only), through `@nebulr-group/bridge-react` 1.0.0-alpha.12 (unchanged). On `@nebulr-group/bridge-auth-core` 1.0.0-alpha.41.
+
 ### Changed
 
 - Docs only: signed-out visitors see only flags with no rule; any rule waits for sign-in. "Marked public" flags and `--public` are gone from the docs, and the `hints` argument of `flags.forVisitor` is marked deprecated in its doc comment (Bridge ignores hints for a visitor). No behaviour change.
