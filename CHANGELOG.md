@@ -4,6 +4,10 @@ The 1.0 line (on `@nebulr-group/bridge-auth-core` 1.0), released from the `v1` b
 
 ## [Unreleased]
 
+### Changed
+
+- **Docs wording: your own server checks again (TBP-1367).** Where the docs say the signed-in person's role and privileges are never a security check on the page, they used to add "the server always checks again", which read as if Bridge's server did that check for your own endpoints. They now say: your server must check again (with a flag or the server Actor's privileges). Docs and doc comments only; no code change.
+
 ## [1.0.0-alpha.7] - 2026-12-23
 
 **Caught up with:** lead `@nebulr-group/bridge-svelte` 1.0.0-alpha.51 (its visitor fixes are in its server; this package's server already read a visitor's flags with `forVisitor` and the hints, and refused a visitor on an open route whose flag is off), through `@nebulr-group/bridge-react` 1.0.0-alpha.11 (was alpha.10). On `@nebulr-group/bridge-auth-core` 1.0.0-alpha.41. The backend credentials rows are unchanged.
@@ -33,7 +37,7 @@ The 1.0 line (on `@nebulr-group/bridge-auth-core` 1.0), released from the `v1` b
 
 ### Added
 
-- **The signed-in person's role and privileges (TBP-1367).** `useSession()` gives `workspace` as `{ id, standing, role, privileges }` (from bridge-react 1.0.0-alpha.9): `role` (`string | null`) and `privileges` (`readonly string[]`), read from the access token, again at every renewal and workspace switch, and kept across a reload. On the server, the caller from `bridge.require` and `withBridge`'s `context.actor` carries `role` and `privileges` (auth-core 1.0.0-alpha.40): a person's from their token; a job's privileges from its token; a key's as Bridge answered (a job and a key have no role). In the `Actor` type they are optional, like `email`, and auth-core always sets them. They are for display and the app's own choices: every gate is best made a feature flag, and on the page they are never a security check, because the server always checks again. They change at the next token renewal (minutes), not at once. Additive: nothing existing changes.
+- **The signed-in person's role and privileges (TBP-1367).** `useSession()` gives `workspace` as `{ id, standing, role, privileges }` (from bridge-react 1.0.0-alpha.9): `role` (`string | null`) and `privileges` (`readonly string[]`), read from the access token, again at every renewal and workspace switch, and kept across a reload. On the server, the caller from `bridge.require` and `withBridge`'s `context.actor` carries `role` and `privileges` (auth-core 1.0.0-alpha.40): a person's from their token; a job's privileges from its token; a key's as Bridge answered (a job and a key have no role). In the `Actor` type they are optional, like `email`, and auth-core always sets them. They are for display and the app's own choices: every gate is best made a feature flag, and on the page they are never a security check: the app's own server must check again (with a flag or the server Actor's privileges). They change at the next token renewal (minutes), not at once. Additive: nothing existing changes.
 
 ## [1.0.0-alpha.4] - 2026-12-18
 
