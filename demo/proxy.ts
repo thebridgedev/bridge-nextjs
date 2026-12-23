@@ -10,5 +10,6 @@ export function proxy(request: Request) {
   return check(request);
 }
 
-// Every page, route handler and the session routes; not Next.js's own static files.
-export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };
+// Every page, route handler and the session routes; not Next.js's own static files, nor the images and fonts in public/
+// (so they load for visitors). No route handler may have a path ending in one of those extensions.
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff2?)$).*)'] };

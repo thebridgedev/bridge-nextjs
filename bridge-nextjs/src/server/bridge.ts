@@ -251,8 +251,8 @@ export function withBridgeOn(bridge: Bridge) {
  * anything renders (a signed-out visitor is sent to sign-in, so a protected page's HTML and data never reach them), and
  * passes the request on with the person's access token as `Authorization: Bearer` and its mark, where route handlers,
  * server components and server actions read it with `bridge.require`. Give it every page, route handler and the session
- * routes (`config.matcher`, leaving out Next.js's static files). Only it renews the session: a render cannot write
- * cookies.
+ * routes (`config.matcher`, leaving out Next.js's static files and the images and fonts in `public/`; no route handler
+ * may have a path ending in one of those extensions). Only it renews the session: a render cannot write cookies.
  *
  * With `session: false`: it checks every request it is given against the rules, as bridge-nestjs's guard checks a
  * route, answers a refusal itself and returns `undefined` (go on) otherwise. Give it your API's paths only.

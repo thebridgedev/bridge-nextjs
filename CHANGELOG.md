@@ -4,6 +4,12 @@ The 1.0 line (on `@nebulr-group/bridge-auth-core` 1.0), released from the `v1` b
 
 ## [Unreleased]
 
+### Changed
+
+- **Docs wording: your own server checks again (TBP-1367).** Where the docs say the signed-in person's role and privileges are never a security check on the page, they used to add "the server always checks again", which read as if Bridge's server did that check for your own endpoints. They now say: your server must check again (with a flag or the server Actor's privileges). Docs and doc comments only; no code change.
+- **Docs: the proxy matcher leaves out images and fonts.** The proxy's `config.matcher` in the README, the quickstart, `learning/`, the demo app and the CI consumer app now also leaves out `.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.ico`, `.woff` and `.woff2` files: `/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff2?)$).*)`. Before, the images in `public/` answered `401` to signed-out visitors, so a fresh app's home page showed broken images. A route handler must not have a path ending in one of those extensions.
+- **Docs: choosing the app.** The quickstart says to choose the app after `bridge auth login` (`bridge app list` and `bridge app use <id>`, or `bridge app create --name`) before `bridge key create`.
+
 ## [1.0.0-alpha.7] - 2026-12-23
 
 **Caught up with:** lead `@nebulr-group/bridge-svelte` 1.0.0-alpha.51 (its visitor fixes are in its server; this package's server already read a visitor's flags with `forVisitor` and the hints, and refused a visitor on an open route whose flag is off), through `@nebulr-group/bridge-react` 1.0.0-alpha.11 (was alpha.10). On `@nebulr-group/bridge-auth-core` 1.0.0-alpha.41. The backend credentials rows are unchanged.

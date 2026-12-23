@@ -57,7 +57,7 @@ import { bridgeMiddleware } from '@nebulr-group/bridge-nextjs/server';
 import { rules } from './rules';
 
 export const proxy = bridgeMiddleware({ rules });
-export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff2?)$).*)'] };
 ```
 
 ```ts
@@ -87,7 +87,7 @@ export default async function Account() {
 }
 ```
 
-The page itself takes 5-minute access tokens from the server (`<base>/token`). People sign in with your own forms by default, or on Bridge's hosted page when your app's "Where users sign in" setting says so. The proxy's matcher must cover your pages and route handlers: a route the proxy did not see refuses a request with the session's cookies (`misconfigured`), rather than treating it as signed out. `serverSession={false}` on `<BridgeBootstrap>` with `session: false` on the proxy and `register()` keeps the session in the browser, as before 1.0.0-alpha.1.
+The page itself takes 5-minute access tokens from the server (`<base>/token`). People sign in with your own forms by default, or on Bridge's hosted page when your app's "Where users sign in" setting says so. The proxy's matcher must cover your pages and route handlers: a route the proxy did not see refuses a request with the session's cookies (`misconfigured`), rather than treating it as signed out. The matcher above leaves out Next.js's own files and the images and fonts in `public/` (`/next.svg`, `/logo.png`), so they load for everyone, signed in or not; without that a visitor gets `401` for them and the open pages show broken images. Keep such files in `public/` and never give a route handler a path ending in one of those extensions. `serverSession={false}` on `<BridgeBootstrap>` with `session: false` on the proxy and `register()` keeps the session in the browser, as before 1.0.0-alpha.1.
 
 In your app's settings in Bridge, add your app's address as a browser address, `https://<your app>/auth/session/callback` as a sign-in return, and `https://<your app>/auth` as its email-links address. See the [Quickstart](https://github.com/thebridgedev/bridge-nextjs/blob/v1/learning/quickstart/quickstart.md).
 
@@ -105,7 +105,7 @@ await bridgeFetch('/api/reports');       // your route handler, with the person'
 
 Every bridge-react name is here, the same: components, hooks, stores, `logout`, `bridgeFetch`. The package is a client boundary, so a server component (a layout, a page) can render the components, and the hooks and stores are for client components.
 
-`useSession()`'s `workspace` is `{ id, standing, role, privileges }` once signed in, and on the server the caller (`bridge.require`, `context.actor`) carries `role` and `privileges` too, read from the verified token (a job and a key have no role). They change at the next token renewal (minutes), not at once. Every gate is best made a feature flag: the flag's rule says why (a privilege, a plan feature or a rollout), and the owner can change it in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
+`useSession()`'s `workspace` is `{ id, standing, role, privileges }` once signed in, and on the server the caller (`bridge.require`, `context.actor`) carries `role` and `privileges` too, read from the verified token (a job and a key have no role). They change at the next token renewal (minutes), not at once. Every gate is best made a feature flag: the flag's rule says why (a privilege, a plan feature or a rollout), and the owner can change it in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: your server must check again (with a flag or the server Actor's privileges).
 
 ## On the server
 

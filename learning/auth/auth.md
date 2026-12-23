@@ -52,10 +52,10 @@ import { rules } from './rules'; // the same array as <BridgeBootstrap rules>
 
 export const proxy = bridgeMiddleware({ rules: [...rules, { match: '/api/reports/**', featureFlag: 'reports' }] });
 
-export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff2?)$).*)'] };
 ```
 
-The matcher covers your pages, your route handlers and the session's routes (`/auth/session/*`). A page load (a `GET` that asks for HTML) is decided as a page: a redirect, never a 401. Anything else is decided as a route, with the rules' server matching (a rule for `GET` covers `HEAD` too). The proxy passes the session's token on to the page or route as its `Authorization` header, with its own mark. A route handler, server component or server action that gets the session's cookies without that mark (a path the matcher left out) refuses with 500 `misconfigured`, never answering as if nobody were signed in.
+The matcher covers your pages, your route handlers and the session's routes (`/auth/session/*`). It leaves out Next.js's own files and the images and fonts in `public/` (`/next.svg`, `/logo.png`), so they load for everyone, signed in or not; without that a visitor gets `401` for them and the open pages show broken images. Keep such files in `public/` and never give a route handler a path ending in one of those extensions. A page load (a `GET` that asks for HTML) is decided as a page: a redirect, never a 401. Anything else is decided as a route, with the rules' server matching (a rule for `GET` covers `HEAD` too). The proxy passes the session's token on to the page or route as its `Authorization` header, with its own mark. A route handler, server component or server action that gets the session's cookies without that mark (a path the matcher left out) refuses with 500 `misconfigured`, never answering as if nobody were signed in.
 
 `session: { secret, base, origin }` changes the session's settings (the default secret is `BRIDGE_SESSION_SECRET`, comma-separated, newest first; `base` is `/auth/session`). `session: false` turns it off: then the proxy only answers API refusals, and `<BridgeBootstrap serverSession={false}>` keeps the session in the browser.
 
